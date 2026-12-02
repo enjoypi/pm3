@@ -1,6 +1,6 @@
 # pm3
 
-带严格沙箱隔离的极简 pm2。需求与设计取舍见 [docs/requirements.md](docs/requirements.md)。
+带严格沙箱隔离的极简 pm2。
 
 ## 安装
 
@@ -127,4 +127,4 @@ apps:
 | `$XDG_RUNTIME_DIR/pm3` | socket、pid 文件；无此变量时用 `/run/user/<uid>/pm3`，再退回 state 目录下的 `run` |
 | `~/.local/share/pm3`（`$XDG_DATA_HOME/pm3`） | 升级备份 `install-backups` |
 
-`pm3 startup` 会把这些目录固化为 `PM3_CONFIG_DIR`、`PM3_STATE_DIR`、`PM3_RUNTIME_DIR`、`PM3_DATA_DIR` 写进自启配置。旧安装设置了 `PM3_HOME` 或 `pm3.home` 时，全部文件留在该单一目录下。
+`pm3 startup` 执行时确定这些目录并写进自启配置；之后修改 `XDG_*` 须重新执行 `pm3 startup`。

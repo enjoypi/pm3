@@ -7,7 +7,7 @@
 - 负责进程在进程诞生时定死，后代继承 ⇒ 跳板 `pm3 __disclaim` MUST 在 argv 最外层并用 `POSIX_SPAWN_SETEXEC`（pid、`ps lstart` 身份不变），故只许 `danger-full-access`（受限服务最外层是 `sandbox-exec`）
 - exec 成功后跳板进程的 profraw 不落盘 ⇒ `disclaim::exec_disclaimed` MUST 保持无分支直线代码，由失败用例覆盖全部行
 - 该字段不进启动指纹：改它不该让 daemon 重启时连带重启 sshd 断开会话。tmux server 归属取决于首个启动它的会话
-- 服务的 `script` MUST 直接写需要授权的程序，MUST NOT 用 `sh -c 'exec …'` 包一层：TCC 按 disclaim 时被启动的程序记账（同系统 sshd 要给 `sshd-keygen-wrapper` 授权），包一层就得给 `/bin/sh` 授权，所有 sh 脚本跟着获权
+- TCC 按 disclaim 时被启动的程序记账（同系统 sshd 要给 `sshd-keygen-wrapper` 授权）⇒ `script` 用 `sh -c 'exec …'` 包一层就得给 `/bin/sh` 授权，所有 sh 脚本跟着获权；面向用户的约束写在 `README.md`
 - `responsibility_get_pid_responsible_for_pid` 在负责进程已退出的进程链里（如终端重启后仍存活的 tmux/herdr 会话）对每个进程都返回它自己 ⇒ 这种环境下观察不到「继承 daemon 的负责进程」，`self_responsible` e2e 以「测试进程与 daemon 都对自己负责」识别断链并改断言
 
 ## macOS `priority`

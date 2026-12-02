@@ -6,8 +6,8 @@ Controller、Presenter、Gateway、DTO 都在本层；不做业务规则判断�
 
 - **XDG 默认值不能写在 yaml 里**：`substitute_env_vars` 不展开嵌套默认值，`${PM3_STATE_DIR:-${XDG_STATE_HOME}/pm3}` 的内层会原样留下 ⇒ 仓内 `config.yaml` 的各根一律留空（`${PM3_STATE_DIR:-}`），推导写在 `paths.rs`
 - 设了 `pm3.home`（环境变量或 config）即**单根旧模式**：忽略四个 XDG 变量，所有路径保持原位。e2e 与 `PM3_HOME=/srv/pm3` 的安装都依赖它
-- **每个根 MUST 经 `expand_home`**：`resolve_runtime_root` 曾直接 `PathBuf::from(declared)`，而 `config/validate.rs` 的 `derivable_root` 接受开头的 `~` ⇒ `runtime_dir: "~/run"` 得到相对路径，launchd 起的 daemon 与操作者的 CLI 按不同 cwd 解析 ⇒ 同根 `AGENTS.md` 的 `$TMPDIR` 条：两个 daemon 写一份 dump
-- **`dominant_roots` 比较规范化后的路径**：曾用 `other == root` 排除自身、却用会规范化尾斜杠的 `covers_path` 判断覆盖 ⇒ `/srv/pm3/` 与 `/srv/pm3` 互相抵消，`unreadable_roots` 变空 ⇒ 受限服务能读 pm3 自己的 state 根，`$TMPDIR` 过度授权检查也失效。相同的根 MUST 按下标裁决，恰好留一个
+- **每个根（含 `resolve_runtime_root`）MUST 经 `expand_home`**：`config/validate.rs` 的 `derivable_root` 接受开头的 `~`，不展开即成相对路径 ⇒ 见根 `AGENTS.md`「daemon 与 CLI MUST 算出同一套路径」
+- **`dominant_roots` 排除自身与判断覆盖 MUST 用同一套规范化比较**，相同的根按下标裁决、恰好留一个 ⇒ 否则 `/srv/pm3/` 与 `/srv/pm3` 互相抵消，`unreadable_roots` 变空，受限服务能读 pm3 自己的 state 根，`$TMPDIR` 过度授权检查也失效
 - **共享环境放在 config 根，各服务的放在 `cfg_dir`**：共享文件属于 pm3 自身配置。操作者设了 `pm3.cfg_dir` 并把共享文件放到服务文件旁时会被忽略 ⇒ daemon 启动 MUST 调用 `warn_misplaced_global_env`，这条警告是防止所有服务缺值启动的唯一提示
 
 ## 运行时文件
@@ -17,9 +17,9 @@ Controller、Presenter、Gateway、DTO 都在本层；不做业务规则判断�
 
 ## ps 探测
 
-- **`ps` MUST 在 `TZ=UTC0` 与 `LC_ALL=C` 下运行**（`ps_probe::read_ps`）：`lstart` 既是每个服务的身份令牌，又是开机标记（PID 1），且按调用方时区打印。shell 起的 daemon 继承操作者 `TZ`，launchd/systemd 起的不继承 ⇒ 下一个 daemon 读出的开机时间不同，不信任任何已记录 pid，在原进程旁再拉起全部服务。固定时区前记录的令牌属于旧 daemon 的时区：非 UTC 时区的主机上，首次交接会让所有服务孤儿化一次
+- **`ps` MUST 在 `TZ=UTC0` 与 `LC_ALL=C` 下运行**（`ps_probe::read_ps`）：`lstart` 既是每个服务的身份令牌，又是开机标记（PID 1），且按调用方时区打印。shell 起的 daemon 继承操作者 `TZ`，launchd/systemd 起的不继承 ⇒ 下一个 daemon 读出的开机时间不同，不信任任何已记录 pid，在原进程旁再拉起全部服务
 - **MUST NOT 用 `ps -g` 选进程组**：procps-ng（Linux）的 `-g` 按 *session* 选，而 pm3 的子进程用 `process_group(0)`（setpgid 而非 setsid），sid 永不等于 pgid ⇒ `ps -g <pgid>` 退出 1、stdout 为空，`read_ps` 当作 `NO_SUCH_PROCESS_CODE`，进程组被判为已排空而孙进程仍占着资源。macOS 的 BSD `ps` 恰好把 `-g` 当 pgid，两平台静默分叉，只有 Linux 出错。组成员 MUST 取自 `-A -o pid=,pgid=` 再按 pgid 列过滤
-- **测试夹具里的假 `ps` 不能证明真 `ps` 的语义**：上条缺陷藏在全绿的测试下，因为每个探测测试都带自己的 `#!/bin/sh` 替身。正确性依赖真实选择器的探测 MUST 另有一个测试：拉起真实进程组并运行主机的 `/bin/ps`
+- **测试夹具里的假 `ps` 不能证明真 `ps` 的语义** ⇒ 正确性依赖真实选择器的探测 MUST 另有一个测试：拉起真实进程组并运行主机的 `/bin/ps`
 
 ## 沙箱
 
@@ -30,6 +30,10 @@ Controller、Presenter、Gateway、DTO 都在本层；不做业务规则判断�
 ## 凭据
 
 - **`sops_timeout_ms` MUST 宽松（默认 30000）**：开机时 `YamlDumpStore::load` 经 `join_all` 并发 rejoin ⇒ 多个 sops 同时冷启动，实测每次开机都超过 5000ms（平时 0.06s）。`sops_identity_file` 为空时超时被当作「未配置身份」吞成 `Sealed`，服务不带密钥启动，自动重启复用 `record.spec` 不重新解密 ⇒ 一直失败到手动 `pm3 restart`；全局 env 被吞后存进 `SpecSource.global_env`，只能重启 daemon。MUST NOT 改为让 `Stalled` 报错：rejoin 遇 `EncFile` 错误 ⇒ `DumpError::Unreadable`，整个接管失败
+
+## 通知
+
+- **macOS 的 `osascript` 通知归账到「脚本编辑器」，且不论是否显示都返回 0** ⇒ daemon 日志里 `action: notify` 成功不代表用户看到了：未授权时静默丢弃，「显示预览」为「默认」且全局不是「始终」时只弹不带正文的空通知。真机授权步骤见 `README.md` 的「平台准备」
 
 ## 平台与文件系统
 
