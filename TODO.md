@@ -13,5 +13,5 @@ The single task list; delete entries when done. Project description in `docs/req
 
 ## 测试与 lint
 
-- [ ] 其余新写可执行脚本的测试（`rg -l "0o755" adapters frameworks`，约 20 个文件）改用仓内固定脚本或 `sourcing-launcher` 符号链接，原因见根 `CLAUDE.md` 构建环境一节
+- [ ] 其余新写可执行脚本的测试（`rg -l "0o755" adapters frameworks`，约 20 个文件）改用仓内固定脚本或 `sourcing-launcher` 符号链接，原因见根 `AGENTS.md` 构建环境一节
 - [ ] `daemon::actor` 的 `a_running_service_reports_its_resource_usage` 在一轮 `just cov` 中偶发失败过一次，未复现、原因未查明

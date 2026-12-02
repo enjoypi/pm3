@@ -1,10 +1,4 @@
-@~/.claude/CLAUDE.md
-
-@~/.claude/clean-architecture/CLAUDE.md
-
-@~/.claude/rust/CLAUDE.md
-
-pm3: a minimal pm2 with strict sandbox isolation. One binary is both the CLI and the long-running daemon, talking over a unix socket (a named pipe on Windows). CLAUDE.md records only pitfalls; cross-layer ones live here, single-layer ones sink into each crate's own CLAUDE.md.
+pm3: a minimal pm2 with strict sandbox isolation. One binary is both the CLI and the long-running daemon, talking over a unix socket (a named pipe on Windows). AGENTS.md records only pitfalls; cross-layer ones live here, single-layer ones sink into each crate's own AGENTS.md.
 
 ## 全局优先原则
 
@@ -25,7 +19,7 @@ pm3: a minimal pm2 with strict sandbox isolation. One binary is both the CLI and
 15. 测试与业务代码分文件
 16. 不自行新建 git branch 或 worktree
 17. 多轮改动合并为一个 git commit；commit message 单行、少于 64 个 UTF-8 字符、不含 Co-Authored-By 或 Claude 签名，格式 [TASK-ID ]type: 业务描述，type ∈ build/chore/ci/docs/feat/fix/perf/refactor/revert/style/test，TASK-ID 由用户提供或取自最近 git log，没有则留空
-18. 可复用的规则、原则、坑写进对应领域的 CLAUDE.md（与既有规则去重合并，单个 CLAUDE.md 少于 256 行），不记入 TODO.md 或 MEMORY.md；一次性规则丢弃
+18. 可复用的规则、原则、坑写进对应领域的 AGENTS.md（与既有规则去重合并，单个 AGENTS.md 少于 256 行），不记入 TODO.md 或 MEMORY.md；一次性规则丢弃
 19. TODO.md 是任务清单，任务完成即删除
 20. Plan 用 subagent 从至少 3 个角度（含 1 个批判角度）推敲
 21. Plan 定稿后把 ~/.claude/plans/<name>.md 移到当前项目目录，无需确认。Plan 完成后删除。
