@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "adapters"
-version = "1.22.0"
+version = "1.22.1"
 dependencies = [
  "axum",
  "chrono",
@@ -115,7 +115,7 @@ dependencies = [
 
 [[package]]
 name = "arch_tests"
-version = "1.22.0"
+version = "1.22.1"
 dependencies = [
  "toml",
 ]
@@ -445,7 +445,7 @@ dependencies = [
 
 [[package]]
 name = "entities"
-version = "1.22.0"
+version = "1.22.1"
 dependencies = [
  "thiserror 2.0.21",
 ]
@@ -495,7 +495,7 @@ dependencies = [
 
 [[package]]
 name = "frameworks"
-version = "1.22.0"
+version = "1.22.1"
 dependencies = [
  "adapters",
  "axum",
@@ -1228,7 +1228,7 @@ dependencies = [
 
 [[package]]
 name = "test_trace"
-version = "1.22.0"
+version = "1.22.1"
 dependencies = [
  "tracing",
 ]
@@ -1464,7 +1464,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "usecases"
-version = "1.22.0"
+version = "1.22.1"
 dependencies = [
  "ctor",
  "entities",
