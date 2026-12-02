@@ -8,7 +8,13 @@
 curl -fsSL https://raw.githubusercontent.com/enjoypi/pm3/main/install.sh | sh
 ```
 
-预编译产物支持 macOS arm64、Linux x86_64/aarch64；其余平台用 `cargo install --git https://github.com/enjoypi/pm3 --bin pm3`。
+Windows（PowerShell）：
+
+```powershell
+irm https://raw.githubusercontent.com/enjoypi/pm3/main/install.ps1 | iex
+```
+
+预编译产物支持 macOS arm64、Linux x86_64/aarch64、Windows x86_64；其余平台用 `cargo install --git https://github.com/enjoypi/pm3 --bin pm3`。
 
 升级：`pm3 install [新二进制]`。它会备份当前程序、自启配置与 pm3 配置到 `<data>/install-backups/<旧版本号>`，换上新程序并确认全部服务已被接管。回滚即把这三样从备份目录取回。
 
