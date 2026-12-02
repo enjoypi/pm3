@@ -225,7 +225,7 @@ pub struct StartArgs {
     #[arg(short = 'n', long, help = "Manage one inline program under this name")]
     pub name: Option<String>,
 
-    #[arg(long, help = "Working directory; defaults to <pm3 home>/<name>")]
+    #[arg(long, help = "Working directory; defaults to the service directory")]
     pub cwd: Option<String>,
 
     #[arg(

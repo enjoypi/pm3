@@ -16,9 +16,9 @@ pub mod stop;
 pub mod supervise;
 pub mod supervision;
 pub mod supervisor;
-pub mod supervisor_handlers;
-pub mod supervisor_liveness;
-pub mod supervisor_ready;
+mod supervisor_handlers;
+mod supervisor_liveness;
+mod supervisor_ready;
 pub mod table;
 pub mod timer_state;
 

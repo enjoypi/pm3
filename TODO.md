@@ -9,7 +9,7 @@
 ## 覆盖率（按平台）
 
 - [ ] Linux：跑 `just cov` 确认仍为 100%（macOS 已于 1.22.0 确认）。同时确认两处只在 macOS 上写出来的行为：`sandbox.listen` 启动时报 `ListenUnsupported`；`sandbox_isolation` 断网用例的 `nc -v` 输出含 `Network is unreachable`
-- [ ] Windows：从基线 functions 1459/1683、branches 918/1090（2026-09-27 UTC）推到 100%。缺口来自 `frameworks/tests/` 的 `cfg(unix)` e2e 未移植，按缺口大小依次移植：`logs_streams`（`logs.rs` 缺 23/32）→ `daemon_lifecycle`（`commands.rs`、`daemon/bootstrap.rs`、`daemon/socket.rs`、`cli.rs`）→ `install`（`install.rs`、`adapters/src/install/store.rs`）→ 其余。adapters 侧 `apps_file/env_file.rs`、`process/watcher.rs`、`unit/runner.rs` 的缺口来自单测里的 `cfg(unix)` 块
+- [ ] Windows：推到 100%。缺口来自 `frameworks/tests/` 的 `cfg(unix)` e2e 未移植，按缺口大小依次移植：`logs_streams`→ `daemon_lifecycle`（`commands.rs`、`daemon/bootstrap.rs`、`daemon/socket.rs`、`cli.rs`）→ `install`（`install.rs`、`adapters/src/install/store.rs`）→ 其余。adapters 侧 `apps_file/env_file.rs`、`process/watcher.rs`、`unit/runner.rs` 的缺口来自单测里的 `cfg(unix)` 块
 
 ## 测试与 lint
 
