@@ -176,8 +176,6 @@ async fn a_pipe_secret_blocked_by_a_directory_stops_the_daemon() {
 #[cfg(unix)]
 #[tokio::test]
 async fn a_daemon_that_cannot_decrypt_an_environment_refuses_to_take_over() {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let dir = tempfile::tempdir().expect("temp dir");
     let home = dir.path().join("home");
     let paths = resolve_paths(Pm3Roots::single(&home));
@@ -192,9 +190,7 @@ async fn a_daemon_that_cannot_decrypt_an_environment_refuses_to_take_over() {
     std::fs::write(cfg_dir.join("web.enc.yaml"), "TOKEN: ENC[fake]\n")
         .expect("write the encrypted environment");
     let decryptor = dir.path().join("fake-sops");
-    std::fs::write(&decryptor, "#!/bin/sh\nexit 4\n").expect("write the decryptor stub");
-    std::fs::set_permissions(&decryptor, std::fs::Permissions::from_mode(0o755))
-        .expect("make the decryptor stub executable");
+    crate::stand_in::stand_in(&decryptor, "exit 4");
     std::fs::write(
         &paths.dump_file,
         "services:\n  - name: web\n    runtime:\n      pm_id: 0\n      status: stopped\n      restart_time: 0\n      unstable_restarts: 0\n      created_at_ms: 1\n",

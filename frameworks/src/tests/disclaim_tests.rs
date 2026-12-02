@@ -1,4 +1,4 @@
-use std::{ffi::OsString, os::unix::fs::PermissionsExt as _, path::PathBuf};
+use std::{ffi::OsString, path::PathBuf};
 
 use clap::Parser as _;
 
@@ -20,8 +20,7 @@ fn launch(program: &str, args: &[&str], self_responsible: bool, priority: Priori
 
 fn unloadable(dir: &Path) -> PathBuf {
     let garbage = dir.join("garbage");
-    std::fs::write(&garbage, "not a binary").expect("write");
-    std::fs::set_permissions(&garbage, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    crate::stand_in::link_fixture(&garbage, "not-a-binary");
     garbage
 }
 

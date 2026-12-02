@@ -120,10 +120,7 @@ export function staleObjects(
   const kept = new Set(current.map((file) => file.id));
   return present
     .filter(
-      (file) =>
-        hashedObject.test(basename(file.path)) &&
-        stems.has(stemOf(file.path)) &&
-        !kept.has(file.id),
+      (file) => stems.has(stemOf(file.path)) && !kept.has(file.id),
     )
     .map((file) => file.path);
 }
@@ -153,9 +150,10 @@ async function pruneStale(env: Record<string, string>): Promise<number> {
   }
   const debug = join(covTargetDir(process.cwd()), "debug");
   const names = await readdir(debug, { recursive: true });
-  const hashed = names.filter((name) => hashedObject.test(basename(name)));
-  const present = await identify(hashed.map((name) => join(debug, name)));
   const current = await identify(executablesOf(built.stdout));
+  const stems = new Set(current.map((file) => stemOf(file.path)));
+  const candidates = names.filter((name) => stems.has(stemOf(name)));
+  const present = await identify(candidates.map((name) => join(debug, name)));
   for (const path of staleObjects(present, current)) {
     await rm(path, { force: true });
   }

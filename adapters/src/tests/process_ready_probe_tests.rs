@@ -89,13 +89,9 @@ async fn an_exec_probe_finds_a_bare_program_on_the_search_path() {
 #[cfg(unix)]
 #[tokio::test]
 async fn an_exec_probe_fails_fast_when_the_program_cannot_start() {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let dir = tempfile::tempdir().expect("temp dir");
     let program = dir.path().join("probe-broken");
-    std::fs::write(&program, "#!/nonexistent/interpreter\n").expect("write the probe program");
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
-        .expect("make the probe program executable");
+    crate::stand_in::link_fixture(&program, "broken-interpreter");
     let prober = HostReadyProber::new(
         FIRST_EXEC_TIMEOUT_MS,
         dir.path().to_string_lossy().into_owned(),

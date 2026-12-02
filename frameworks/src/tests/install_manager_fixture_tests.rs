@@ -76,21 +76,9 @@ pub fn fake_manager(dir: &Path, body: &str) -> String {
 }
 
 #[cfg(unix)]
-const LAUNCHER: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/test_support/sourcing-launcher"
-);
-#[cfg(unix)]
-const BODY_SUFFIX: &str = "body";
-
-#[cfg(unix)]
 pub fn write_manager(path: &Path, dump: Option<&Path>, body: &str) {
     let prelude = dump.map_or_else(String::new, |dump| format!("PM3_DUMP={}\n", dump.display()));
-    let script = format!("{}.{BODY_SUFFIX}", path.display());
-    std::fs::write(script, format!("{prelude}{body}\n")).expect("write the fake manager");
-    if path.symlink_metadata().is_err() {
-        std::os::unix::fs::symlink(LAUNCHER, path).expect("link the fake manager");
-    }
+    crate::stand_in::stand_in(path, &format!("{prelude}{body}"));
 }
 
 #[cfg(windows)]

@@ -6,7 +6,7 @@
 
 mod common;
 
-use std::{os::unix::fs::PermissionsExt as _, path::PathBuf};
+use std::path::PathBuf;
 
 use self::common::{
     Home, NOTIFIER, PM3, home_with_memory_poll, shell_app, shutdown_daemon, wait_for_file,
@@ -17,12 +17,10 @@ fn install_recorder(home: &Home) -> PathBuf {
     let notified = home.root.join("notified");
     let stand_in = home.root.join(NOTIFIER);
     let body = format!(
-        "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}.tmp'\nmv '{0}.tmp' '{0}'\n",
+        "printf '%s\\n' \"$@\" > '{}.tmp'\nmv '{0}.tmp' '{0}'",
         notified.display()
     );
-    std::fs::write(&stand_in, body).expect("write the notifier stand-in");
-    std::fs::set_permissions(&stand_in, std::fs::Permissions::from_mode(0o755))
-        .expect("make the notifier executable");
+    common::stand_in::stand_in(&stand_in, &body);
     notified
 }
 

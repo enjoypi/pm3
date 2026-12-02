@@ -25,7 +25,8 @@
 
 - macOS 首次执行新建的 shebang 脚本会被内核挂在 `_dyld_start`，等 `syspolicyd` 做 Gatekeeper 扫描（日志 `GK performScan`）：单次约 0.5–0.8 秒，并发 8 个时排队到约 3 秒 ⇒ 5 秒预算的用例成片超时
 - 终端的「开发者工具」豁免要求负责进程仍在运行：图形终端里直接执行约 5ms；复用器（如 `herdr server`）若由已退出的终端实例启动，其下的进程各自对自己负责，TCC 仍显示已授予，扫描却照做，症状是「单跑全过、整包必挂」
-- 同一文件再次执行走缓存（约 7ms），经符号链接执行同样命中 ⇒ 测试替身 MUST NOT 每个用例新写可执行脚本：用仓内固定脚本（`test_support/pm3-trampoline`），行为各异的替身用符号链接指向 `sourcing-launcher`，脚本体写在旁边的 `<名字>.body` 里由它 source；MUST NOT 直接写替身路径，会顺着符号链接改掉仓内文件
+- 同一文件再次执行走缓存（约 7ms），经符号链接执行同样命中 ⇒ 测试替身 MUST NOT 每个用例新写可执行脚本：用仓内固定脚本（`test_support/pm3-trampoline`），行为各异的替身用 `adapters/test_support/stand_in_fixture_tests.rs` 的 `stand_in`（符号链接指向 `sourcing-launcher`，脚本体写在旁边的 `<名字>.body` 里由它 source），内容固定的坏可执行文件用 `link_fixture`；MUST NOT 直接写替身路径，会顺着符号链接改掉仓内文件
+- 例外，仍写真实文件：会被 pm3 覆盖的路径（install 的 destination，写入会顺着链接改掉仓内文件）、断言程序指纹变化的用例（链接目标不变 ⇒ 指纹不变）
 
 ## Windows 覆盖率
 

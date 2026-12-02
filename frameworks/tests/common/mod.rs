@@ -7,6 +7,9 @@
 #[cfg(target_os = "macos")]
 pub mod darwin;
 mod platform;
+#[cfg(unix)]
+#[path = "../../../adapters/test_support/stand_in_fixture_tests.rs"]
+pub mod stand_in;
 
 use std::{
     io::{Seek as _, Write as _},

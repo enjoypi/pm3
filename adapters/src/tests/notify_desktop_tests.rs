@@ -109,13 +109,9 @@ async fn a_missing_backend_is_skipped() {
 #[cfg(unix)]
 #[tokio::test]
 async fn a_backend_that_cannot_exec_is_skipped() {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let dir = tempfile::tempdir().expect("tempdir");
     let program = dir.path().join("broken");
-    std::fs::write(&program, "#!/nonexistent/interpreter\n").expect("write the script");
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
-        .expect("make the script executable");
+    crate::stand_in::link_fixture(&program, "broken-interpreter");
 
     notifier(&program, true, TIMEOUT_MS).notify(&alert()).await;
 }

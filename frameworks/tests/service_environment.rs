@@ -51,16 +51,13 @@ fn decryptor_veto(home: &Home) -> PathBuf {
 #[cfg(unix)]
 fn write_decryptor(home: &Home, token: &str) -> PathBuf {
     let program = home.root.join("fake-sops");
-    std::fs::write(
+    common::stand_in::stand_in(
         &program,
-        format!(
-            "#!/bin/sh\nif [ -f {} ]; then exit 4; fi\nprintf '{TOKEN_KEY}={token}\\n'\n",
+        &format!(
+            "if [ -f {} ]; then exit 4; fi\nprintf '{TOKEN_KEY}={token}\\n'",
             decryptor_veto(home).to_string_lossy()
         ),
-    )
-    .expect("write the decryptor stub");
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
-        .expect("make the decryptor stub executable");
+    );
     program
 }
 

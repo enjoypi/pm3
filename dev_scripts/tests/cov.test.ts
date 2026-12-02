@@ -130,10 +130,13 @@ describe("staleObjects", () => {
       { path: "/t/debug/deps/pm3-1111111111111111", id: "2" },
       { path: "/t/debug/deps/pm3-3333333333333333.exe", id: "5" },
       { path: "/t/debug/deps/serde-2222222222222222", id: "6" },
+      { path: "/t/debug/build/frameworks/4444444444444444/out/pm3", id: "7" },
+      { path: "/t/debug/build/serde/5555555555555555/out/serde", id: "8" },
     ];
     expect(staleObjects(present, current)).toEqual([
       "/t/debug/build/a/fedcba9876543210/out/a-fedcba9876543210",
       "/t/debug/deps/pm3-3333333333333333.exe",
+      "/t/debug/build/frameworks/4444444444444444/out/pm3",
     ]);
   });
 });

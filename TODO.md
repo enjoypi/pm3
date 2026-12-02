@@ -6,10 +6,8 @@
 
 ## 覆盖率（按平台）
 
-- [ ] Linux：跑 `just cov` 确认仍为 100%。同时确认两处只在 macOS 上写出来的行为：`sandbox.listen` 启动时报 `ListenUnsupported`；`sandbox_isolation` 断网用例的 `nc -v` 输出含 `Network is unreachable`
 - [ ] Windows：推到 100%。缺口来自 `frameworks/tests/` 的 `cfg(unix)` e2e 未移植，按缺口大小依次移植：`logs_streams`→ `daemon_lifecycle`（`commands.rs`、`daemon/bootstrap.rs`、`daemon/socket.rs`、`cli.rs`）→ `install`（`install.rs`、`adapters/src/install/store.rs`）→ 其余。adapters 侧 `apps_file/env_file.rs`、`process/watcher.rs`、`unit/runner.rs` 的缺口来自单测里的 `cfg(unix)` 块
 
 ## 测试与 lint
 
-- [ ] 其余新写可执行脚本的测试（`rg -l "0o755" adapters frameworks`）改用仓内固定脚本或 `sourcing-launcher` 符号链接，原因见 `frameworks/AGENTS.md` 的「测试替身脚本」
-- [ ] `daemon::actor` 的 `a_running_service_reports_its_resource_usage` 在 `just cov` 中偶发失败，未复现、原因未查明
+- [ ] `daemon::actor` 的 `a_running_service_reports_its_resource_usage` 在 `just cov` 中偶发失败：Linux 上单测压测 300 次、`just cov` 连跑 3 次均未复现，待在 macOS 复现；疑点是 `ps` 超时或失败被静默吞成空采样（`adapters/src/process/ps_probe.rs`）

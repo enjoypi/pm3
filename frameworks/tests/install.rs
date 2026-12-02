@@ -125,15 +125,14 @@ fn write_manager(home: &common::Home, destination: &Path, body: &str) -> PathBuf
     let pidfile = home.root.join("pm3.pid");
     let log = home.root.join("pm3.log");
     let script = format!(
-        "#!/bin/sh\nDEST=\"{}\"\nCFG=\"{}\"\nPIDFILE=\"{}\"\nLOG=\"{}\"\n{body}\nexit 0\n",
+        "DEST=\"{}\"\nCFG=\"{}\"\nPIDFILE=\"{}\"\nLOG=\"{}\"\n{body}\nexit 0",
         destination.display(),
         home.config.display(),
         pidfile.display(),
         log.display(),
     );
     let path = home.dir.path().join("fake-systemctl");
-    std::fs::write(&path, script).expect("write the fake systemctl");
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    common::stand_in::stand_in(&path, &script);
     path
 }
 

@@ -5,19 +5,19 @@ const PROBE_TARGET: &str = "pm3-probe-target";
 fn directory_holding_the_target() -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("temp dir");
     let target = dir.path().join(PROBE_TARGET);
-    std::fs::write(&target, "#!/bin/sh\n").expect("write the target");
-    make_executable(&target);
+    place_executable(&target);
     dir
 }
 
 #[cfg(unix)]
-fn make_executable(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+fn place_executable(path: &Path) {
+    crate::stand_in::link_fixture(path, "sourcing-launcher");
 }
 
 #[cfg(not(unix))]
-fn make_executable(_path: &Path) {}
+fn place_executable(path: &Path) {
+    std::fs::write(path, "").expect("write the target");
+}
 
 #[cfg(unix)]
 #[test]

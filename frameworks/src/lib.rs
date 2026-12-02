@@ -161,6 +161,9 @@ pub(crate) mod daemon_fixture;
 #[cfg(test)]
 #[path = "../test_support/platform_fixture_tests.rs"]
 pub(crate) mod platform;
+#[cfg(all(test, unix))]
+#[path = "../../adapters/test_support/stand_in_fixture_tests.rs"]
+pub(crate) mod stand_in;
 #[cfg(test)]
 #[path = "../test_support/config_fixture_tests.rs"]
 pub(crate) mod test_support;

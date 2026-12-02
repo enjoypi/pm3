@@ -284,3 +284,26 @@ async fn the_cli_clears_a_log_with_the_clear_flag() {
     assert_eq!(std::fs::metadata(&path).expect("stat").len(), 0);
     stop_daemon(fixture).await;
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn following_a_log_that_links_to_a_directory_fails_on_the_first_tail() {
+    let fixture = running_daemon().await;
+    let disk = tempfile::tempdir_in(concat!(env!("CARGO_MANIFEST_DIR"), "/../target"))
+        .expect("create a directory off tmpfs, where seeking a directory fails");
+    let linked = log_path(
+        &fixture.paths.logs_dir.to_string_lossy(),
+        "linked",
+        LogStream::Stdout,
+    );
+    std::fs::create_dir_all(&fixture.paths.logs_dir).expect("create the logs directory");
+    std::os::unix::fs::symlink(disk.path(), &linked).expect("link the log to a directory");
+    let request = LogRequest {
+        follow: true,
+        polls: 1,
+        ..reading(&["linked"])
+    };
+    let outcome = run_logs(&fixture.config_path, &request, &|_| {}).await;
+    assert!(outcome.is_err(), "got: {outcome:?}");
+    stop_daemon(fixture).await;
+}

@@ -6,8 +6,6 @@
 
 mod common;
 
-use std::os::unix::fs::PermissionsExt as _;
-
 use self::common::{
     Home, app_error_log, app_log, daemon_pid,
     darwin::{STANDARD_BAND, base_priority, responsible_pid},
@@ -93,8 +91,7 @@ fn an_ordinary_app_inherits_the_daemon_as_its_responsible_process() {
 
 fn unloadable(home: &Home) -> std::path::PathBuf {
     let garbage = home.root.join("garbage");
-    std::fs::write(&garbage, "not a binary").expect("write");
-    std::fs::set_permissions(&garbage, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    common::stand_in::link_fixture(&garbage, "not-a-binary");
     garbage
 }
 

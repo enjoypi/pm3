@@ -126,6 +126,9 @@ pub(crate) mod service_fixtures;
 #[cfg(test)]
 #[path = "../test_support/spec_sources_fixture_tests.rs"]
 pub(crate) mod spec_sources;
+#[cfg(all(test, unix))]
+#[path = "../test_support/stand_in_fixture_tests.rs"]
+pub(crate) mod stand_in;
 #[cfg(test)]
 #[path = "../test_support/unit_specs_fixture_tests.rs"]
 pub(crate) mod unit_specs;

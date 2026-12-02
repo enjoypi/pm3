@@ -5,12 +5,7 @@ use super::*;
 async fn an_uninstall_that_cannot_remove_the_unit_is_reported() {
     let dir = tempfile::tempdir().expect("temp dir");
     let vanishing = dir.path().join("launchctl");
-    std::fs::write(&vanishing, "#!/bin/sh\nrm -f \"$3\"\n").expect("write a fake launchctl");
-    std::fs::set_permissions(
-        &vanishing,
-        <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o755),
-    )
-    .expect("make the fake launchctl executable");
+    crate::stand_in::stand_in(&vanishing, "rm -f \"$3\"");
     let fixture = fixture(&vanishing.to_string_lossy());
     let home = home_of(&fixture);
     install_unit(&fixture, UnitKind::Launchd);
