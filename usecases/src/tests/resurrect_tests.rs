@@ -38,7 +38,7 @@ fn survivor(ports: &FakePorts, name: &str) -> ProcessRecord {
 
 async fn revived(ports: &FakePorts) -> (ProcessTable, Vec<StartOutcome>) {
     let mut table = ProcessTable::new();
-    let outcomes = resurrect(&mut table, LOGS_DIR, KILL_TIMEOUT_MS, ports)
+    let ResurrectReport { outcomes, .. } = resurrect(&mut table, LOGS_DIR, KILL_TIMEOUT_MS, ports)
         .await
         .expect("resurrect should succeed");
     (table, outcomes)
@@ -249,14 +249,14 @@ async fn a_pid_the_kernel_reused_mid_shutdown_is_spared() {
 }
 
 #[tokio::test]
-async fn a_pid_pm3_cannot_probe_mid_shutdown_is_stopped_anyway() {
+async fn a_pid_pm3_cannot_probe_mid_shutdown_is_left_alone() {
     let ports = FakePorts::new(1000);
     let mut record = survivor(&ports, "api");
     record.runtime.status = ProcessStatus::Stopping;
     ports.seed_stored(vec![record]);
     ports.break_probe_for(SURVIVOR_PID);
     resurrected(&ports).await;
-    assert_eq!(ports.terminated(), vec![SURVIVOR_PID]);
+    assert_eq!(ports.terminated(), []);
 }
 
 #[tokio::test]

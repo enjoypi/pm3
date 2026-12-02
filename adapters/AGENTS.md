@@ -24,6 +24,7 @@ Controller、Presenter、Gateway、DTO 都在本层；不做业务规则判断�
 ## 沙箱
 
 - **seatbelt 的 `localhost` 指本机全部地址而非仅 lo**（含局域网 IP、`0.0.0.0`），且 `ip` 含 UDP ⇒ `sandbox.listen` MUST 只生成 `(allow network-inbound (local tcp "localhost:<port>"))`：bind/listen 由 `network-inbound` 判定，单写 `network-bind` 无效，`system-socket` 与出站规则都不需要；一旦放行回环出站，服务就能经本机代理（如 `127.0.0.1:7899`）出外网。主机部分只能写 `*` 或 `localhost`，写 IP 报 `host must be * or localhost`
+- **`logs_dir` MUST NOT 进默认可写根**：日志 fd 由 daemon 打开后交给服务（`tokio_launcher::build_command`），服务无需写目录；给了就能改写、删除别的服务的日志。`$TMPDIR` 保留，同用户服务共享，文档已写明
 - **启动指纹只含字段、不含 sbpl 正文** ⇒ 改 `.sbpl` 后在跑的服务不会自动重启，需手动 `pm3 restart`；指纹里 `network allowed/denied` 与既有字段的拼写 MUST 不变，新字段只在非空时追加到尾部，否则 daemon 交接会重启全部服务（含 sshd）
 - **`nc -z` 连接失败时不带 `-v` 不输出原因** ⇒ e2e 断言沙箱拒绝 MUST 用 `nc -v` 并匹配 `Operation not permitted`；只断言「没连上」在离线或无直连外网的机器上恒真
 

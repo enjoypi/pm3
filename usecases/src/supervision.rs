@@ -127,7 +127,6 @@ pub enum SupervisionEffect {
     ArmTimer {
         name: String,
         fire_at_ms: u64,
-        delay_ms: u64,
     },
     DisarmTimer {
         name: String,
@@ -164,6 +163,11 @@ pub enum SupervisionEffect {
         probe: ReadyProbe,
         timeout_ms: u64,
         interval_ms: u64,
+    },
+    ProbeLiveness {
+        name: String,
+        generation: u64,
+        probe: ReadyProbe,
     },
     CancelReady {
         name: String,

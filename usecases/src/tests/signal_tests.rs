@@ -1,10 +1,7 @@
 use entities::ProcessStatus;
 
 use super::*;
-use crate::{
-    SignalScope,
-    ports_test_helpers::{FakePorts, spec, started_table},
-};
+use crate::ports_test_helpers::{FakePorts, spec, started_table};
 
 #[tokio::test]
 async fn signalling_a_running_app_delivers_to_its_process_group() {
@@ -21,10 +18,6 @@ async fn signalling_a_running_app_delivers_to_its_process_group() {
         }
     );
     assert_eq!(ports.delivered(), vec![("HUP".to_string(), 100)]);
-    assert_eq!(
-        ports.signal_scopes(),
-        vec![(100, SignalScope::ProcessGroup)]
-    );
 }
 
 #[tokio::test]

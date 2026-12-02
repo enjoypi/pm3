@@ -200,9 +200,10 @@ async fn a_service_that_must_respawn_without_a_sandbox_is_skipped() {
     record.runtime.identity = None;
     ports.seed_stored(vec![record]);
     ports.fail_wrap_for("api");
-    let outcomes = resurrect(&mut ProcessTable::new(), LOGS_DIR, KILL_TIMEOUT_MS, &ports)
-        .await
-        .expect("an unwrappable service must not abort the whole recovery");
+    let ResurrectReport { outcomes, .. } =
+        resurrect(&mut ProcessTable::new(), LOGS_DIR, KILL_TIMEOUT_MS, &ports)
+            .await
+            .expect("an unwrappable service must not abort the whole recovery");
     assert_eq!(outcomes, []);
 }
 
@@ -268,21 +269,22 @@ async fn a_survivor_pm3_cannot_probe_is_replaced_rather_than_trusted() {
 }
 
 #[tokio::test]
-async fn a_survivor_pm3_cannot_probe_is_stopped_before_its_replacement_starts() {
+async fn a_survivor_pm3_cannot_probe_is_never_signalled() {
     let ports = FakePorts::new(1000);
     ports.seed_stored(vec![survivor(&ports, "api")]);
     ports.break_probe_for(SURVIVOR_PID);
     resurrected(&ports).await;
-    assert_eq!(ports.terminated(), vec![SURVIVOR_PID]);
+    assert_eq!(ports.terminated(), []);
 }
 
 #[tokio::test]
 async fn an_unorderable_state_file_still_reclaims_the_survivors() {
     let ports = FakePorts::new(1000);
     cycle(&ports);
-    let outcomes = resurrect(&mut ProcessTable::new(), LOGS_DIR, KILL_TIMEOUT_MS, &ports)
-        .await
-        .expect("a broken dependency graph must not abandon live services");
+    let ResurrectReport { outcomes, .. } =
+        resurrect(&mut ProcessTable::new(), LOGS_DIR, KILL_TIMEOUT_MS, &ports)
+            .await
+            .expect("a broken dependency graph must not abandon live services");
     let names: Vec<&str> = outcomes
         .iter()
         .map(|outcome| outcome.name.as_str())
@@ -308,9 +310,10 @@ async fn a_service_that_cannot_respawn_does_not_abandon_the_rest() {
         survivor(&ports, "api"),
         stored_record("web", 1, ProcessStatus::Online),
     ]);
-    let outcomes = resurrect(&mut ProcessTable::new(), LOGS_DIR, KILL_TIMEOUT_MS, &ports)
-        .await
-        .expect("one broken service must not abandon the ones already reclaimed");
+    let ResurrectReport { outcomes, .. } =
+        resurrect(&mut ProcessTable::new(), LOGS_DIR, KILL_TIMEOUT_MS, &ports)
+            .await
+            .expect("one broken service must not abandon the ones already reclaimed");
     let names: Vec<&str> = outcomes
         .iter()
         .map(|outcome| outcome.name.as_str())
@@ -323,26 +326,24 @@ async fn a_persistence_failure_still_reports_the_services_it_reclaimed() {
     let ports = FakePorts::new(1000);
     ports.seed_stored(vec![survivor(&ports, "api")]);
     ports.fail_save();
-    let outcomes = resurrect(&mut ProcessTable::new(), LOGS_DIR, KILL_TIMEOUT_MS, &ports)
-        .await
-        .expect("a persistence failure must not hide the services already reclaimed");
+    let ResurrectReport { outcomes, .. } =
+        resurrect(&mut ProcessTable::new(), LOGS_DIR, KILL_TIMEOUT_MS, &ports)
+            .await
+            .expect("a persistence failure must not hide the services already reclaimed");
     assert_eq!(outcomes.len(), 1);
 }
 
 #[tokio::test]
-async fn a_survivor_without_an_identity_is_signalled_by_pid_not_by_group() {
+async fn a_survivor_without_an_identity_is_never_signalled() {
     let ports = FakePorts::new(1000);
     let mut record = survivor(&ports, "api");
     record.runtime.identity = None;
     ports.seed_stored(vec![record]);
     resurrected(&ports).await;
     assert!(
-        ports
-            .signal_scopes()
-            .iter()
-            .any(|(pid, scope)| *pid == SURVIVOR_PID && *scope == SignalScope::SinglePid),
-        "an unverified pid must not take the whole process group down: {:?}",
-        ports.signal_scopes()
+        ports.signaled_pids().is_empty(),
+        "an unconfirmed pid may belong to anyone: {:?}",
+        ports.signaled_pids()
     );
 }
 
@@ -358,26 +359,6 @@ async fn a_survivor_without_an_identity_that_already_left_is_not_signalled() {
         ports.terminated().is_empty(),
         "got: {:?}",
         ports.terminated()
-    );
-}
-
-#[tokio::test]
-async fn a_confirmed_survivor_is_still_signalled_through_its_process_group() {
-    let ports = FakePorts::new(1000);
-    let mut record = survivor(&ports, "api");
-    record.runtime.identity = Some(ProcessIdentity {
-        launch_digest: "stale".to_string(),
-        ..expected_identity(&ports, &record)
-    });
-    ports.seed_stored(vec![record]);
-    resurrected(&ports).await;
-    assert!(
-        ports
-            .signal_scopes()
-            .iter()
-            .all(|(_, scope)| *scope == SignalScope::ProcessGroup),
-        "got: {:?}",
-        ports.signal_scopes()
     );
 }
 

@@ -256,15 +256,20 @@ async fn resurrecting_an_app_whose_environment_cannot_be_decrypted_refuses_the_t
 }
 
 #[tokio::test]
-async fn resurrecting_a_broken_dump_is_tolerated() {
+async fn resurrecting_a_broken_dump_refuses_the_takeover_and_keeps_the_file() {
     let mut harness = harness();
     std::fs::write(&harness.paths.dump_file, "{{not yaml").expect("write a broken dump");
-    harness
+    let err = harness
         .daemon
         .resurrect_saved_apps()
         .await
-        .expect("the takeover should hold");
-    assert_eq!(listed(&mut harness).await, 0);
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("cannot take over"), "got: {err}");
+    assert_eq!(
+        std::fs::read_to_string(&harness.paths.dump_file).expect("read the dump"),
+        "{{not yaml"
+    );
 }
 
 #[tokio::test]

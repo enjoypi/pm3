@@ -1,8 +1,6 @@
 use std::path::Path;
 
-use adapters::{
-    AppSpec, ProcessRuntime, ReadScope, SandboxMode, SignalScope, SpecSource, service_file_of,
-};
+use adapters::{AppSpec, ProcessRuntime, ReadScope, SandboxMode, SpecSource, service_file_of};
 
 use super::*;
 use crate::{
@@ -144,10 +142,7 @@ async fn terminating_a_child_stops_it() {
     let ports = ports_in(dir.path());
     let spec = launch_spec(dir.path(), SHELL, &[SHELL_FLAG, SLEEPER]);
     let process = ports.spawn(&spec).await.expect("spawn");
-    ports
-        .terminate(process.pid, SignalScope::ProcessGroup)
-        .await
-        .expect("terminate");
+    ports.terminate(process.pid).await.expect("terminate");
     let outcome = ports.wait(process.pid, None).await.expect("reap");
     assert_eq!(outcome, crate::platform::KILLED);
 }
@@ -158,10 +153,7 @@ async fn force_killing_a_child_stops_it() {
     let ports = ports_in(dir.path());
     let spec = launch_spec(dir.path(), SHELL, &[SHELL_FLAG, SLEEPER]);
     let process = ports.spawn(&spec).await.expect("spawn");
-    ports
-        .force_kill(process.pid, SignalScope::ProcessGroup)
-        .await
-        .expect("force kill");
+    ports.force_kill(process.pid).await.expect("force kill");
     let outcome = ports.wait(process.pid, None).await.expect("reap");
     assert_eq!(outcome, crate::platform::KILLED);
 }

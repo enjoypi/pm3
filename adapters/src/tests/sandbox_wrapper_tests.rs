@@ -67,7 +67,7 @@ fn a_bwrap_backend_lays_the_configured_read_allowlist_in() {
         .wrap("api", &confined, "/usr/bin/node", &[])
         .expect("bwrap should wrap");
     assert!(
-        wrapped.args.contains(&"/usr".to_string()),
+        wrapped.args.iter().any(|item| item == "/usr"),
         "got: {:?}",
         wrapped.args
     );
@@ -128,7 +128,8 @@ fn seatbelt_carries_an_awkward_writable_root_as_a_parameter_instead_of_escaping_
     assert!(
         wrapped
             .args
-            .contains(&"WRITABLE_0=/srv/a\"b\nc".to_string()),
+            .iter()
+            .any(|item| item == "WRITABLE_0=/srv/a\"b\nc"),
         "got: {:?}",
         wrapped.args
     );
@@ -146,7 +147,7 @@ fn bwrap_accepts_a_writable_root_that_a_seatbelt_profile_cannot_render() {
         )
         .expect("bwrap passes roots as argv, so a newline is harmless");
     assert!(
-        wrapped.args.contains(&"/srv/a\nb".to_string()),
+        wrapped.args.iter().any(|item| item == "/srv/a\nb"),
         "got: {:?}",
         wrapped.args
     );

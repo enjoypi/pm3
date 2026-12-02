@@ -35,6 +35,7 @@ fn new_runtime_starts_stopped_with_nothing_recorded() {
             supervised_restart: false,
             liveness_failures: 0,
             schedule_armed: false,
+            restart_due_at_ms: None,
         }
     );
 }
@@ -341,4 +342,25 @@ fn only_an_unsettled_runtime_has_a_live_pid() {
         ..online_at(1000)
     };
     assert_eq!(stopped.live_pid(), None);
+}
+
+#[test]
+fn mark_launched_drops_a_restart_request_the_old_process_left_behind() {
+    let mut runtime = ProcessRuntime::new(0, "web".to_string(), 1000);
+    runtime.request_supervised_restart();
+
+    runtime.mark_launched(99, 2000);
+
+    assert!(!runtime.pending_restart);
+    assert!(!runtime.supervised_restart);
+}
+
+#[test]
+fn cancelling_a_restart_forgets_when_it_was_due() {
+    let mut runtime = ProcessRuntime::new(0, "web".to_string(), 1000);
+    runtime.restart_due_at_ms = Some(5000);
+
+    runtime.cancel_restart();
+
+    assert_eq!(runtime.restart_due_at_ms, None);
 }

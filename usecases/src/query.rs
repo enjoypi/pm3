@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use entities::{ProcessStatus, ReadyProbe, breaches_memory_limit};
 
@@ -211,4 +211,51 @@ fn stability_is_settled(record: &ProcessRecord, now_ms: u64) -> bool {
         return false;
     };
     elapsed_ms >= record.spec.min_uptime_ms
+}
+
+#[must_use]
+pub fn ready_failed_wins(table: &ProcessTable, name: &str) -> bool {
+    table
+        .find_by_name(name)
+        .is_some_and(|record| !record.runtime.pending_restart)
+}
+
+#[must_use]
+pub fn overdue_restarts(table: &ProcessTable, now_ms: u64) -> Vec<(String, u64)> {
+    table
+        .records()
+        .iter()
+        .filter_map(|record| {
+            let due_ms = record.runtime.restart_due_at_ms?;
+            Some((record.runtime.name.clone(), due_ms.saturating_sub(now_ms)))
+        })
+        .collect()
+}
+
+#[must_use]
+pub fn has_settled(table: &ProcessTable, name: &str) -> bool {
+    table
+        .find_by_name(name)
+        .is_some_and(|record| record.runtime.status.is_settled())
+}
+
+#[must_use]
+pub(crate) fn blocked_names(
+    table: &ProcessTable,
+    waiters: &HashMap<String, Vec<String>>,
+) -> Vec<String> {
+    table
+        .records()
+        .iter()
+        .filter(|record| record.awaits_ready())
+        .map(|record| record.runtime.name.clone())
+        .chain(waiters.values().flatten().cloned())
+        .collect()
+}
+
+#[must_use]
+pub fn is_online(table: &ProcessTable, name: &str) -> bool {
+    table
+        .find_by_name(name)
+        .is_some_and(|record| record.runtime.status == ProcessStatus::Online)
 }

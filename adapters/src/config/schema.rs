@@ -94,6 +94,12 @@ pub enum ConfigError {
     #[error("cannot accept pm3.liveness_failure_threshold {0}: must be >= 1")]
     InvalidLivenessThreshold(u32),
 
+    #[error("cannot accept pm3.spec_resolve_concurrency {0}: must be >= 1")]
+    InvalidSpecResolveConcurrency(usize),
+
+    #[error("cannot accept pm3.timer_recheck_ms {0}: must be >= 1")]
+    InvalidTimerRecheck(u64),
+
     #[error("cannot accept pm3.sandbox.mode {mode}: must be one of {expected}")]
     InvalidSandboxMode { mode: String, expected: String },
 
@@ -166,6 +172,12 @@ pub struct Pm3Config {
 
     #[serde(default = "default_liveness_failure_threshold")]
     pub liveness_failure_threshold: u32,
+
+    #[serde(default = "default_spec_resolve_concurrency")]
+    pub spec_resolve_concurrency: usize,
+
+    #[serde(default = "default_timer_recheck_ms")]
+    pub timer_recheck_ms: u64,
     pub log_follow_interval_ms: u64,
     pub log_tail_lines: u64,
     #[serde(default = "default_log_read_max_bytes")]
@@ -182,6 +194,10 @@ pub struct Pm3Config {
     pub sops_program: String,
     #[serde(default = "default_sops_timeout_ms")]
     pub sops_timeout_ms: u64,
+    #[serde(default = "default_kill_path")]
+    pub kill_path: String,
+    #[serde(default = "default_ps_path")]
+    pub ps_path: String,
     pub restart: RestartConfig,
     pub sandbox: SandboxConfig,
     pub service: ServiceConfig,
@@ -284,11 +300,23 @@ pub struct TelemetryConfig {
 pub const DEFAULT_LOG_READ_MAX_BYTES: u64 = 4 * 1024 * 1024;
 pub const DEFAULT_LIVENESS_POLL_INTERVAL_MS: u64 = 30000;
 pub const DEFAULT_LIVENESS_FAILURE_THRESHOLD: u32 = 3;
+pub const DEFAULT_SPEC_RESOLVE_CONCURRENCY: usize = 4;
+pub const DEFAULT_TIMER_RECHECK_MS: u64 = 30000;
 pub const DEFAULT_SOPS_TIMEOUT_MS: u64 = 30000;
 pub const DEFAULT_NOTIFY_COOLDOWN_MS: u64 = 3_600_000;
 pub const DEFAULT_OSASCRIPT_PROGRAM: &str = "/usr/bin/osascript";
 pub const DEFAULT_NOTIFY_SEND_PROGRAM: &str = "notify-send";
 pub const DEFAULT_NOTIFY_TITLE: &str = "pm3: {name}";
+pub const DEFAULT_KILL_PATH: &str = "/bin/kill";
+pub const DEFAULT_PS_PATH: &str = "/bin/ps";
+
+fn default_kill_path() -> String {
+    DEFAULT_KILL_PATH.to_string()
+}
+
+fn default_ps_path() -> String {
+    DEFAULT_PS_PATH.to_string()
+}
 
 fn default_sops_program() -> String {
     crate::apps_file::SOPS_PROGRAM.to_string()
@@ -304,6 +332,14 @@ const fn default_liveness_poll_interval_ms() -> u64 {
 
 const fn default_liveness_failure_threshold() -> u32 {
     DEFAULT_LIVENESS_FAILURE_THRESHOLD
+}
+
+const fn default_spec_resolve_concurrency() -> usize {
+    DEFAULT_SPEC_RESOLVE_CONCURRENCY
+}
+
+const fn default_timer_recheck_ms() -> u64 {
+    DEFAULT_TIMER_RECHECK_MS
 }
 
 const fn default_log_read_max_bytes() -> u64 {

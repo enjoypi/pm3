@@ -462,3 +462,30 @@ async fn a_tail_of_a_log_locked_by_another_handle_is_reported() {
     let err = read_tail(&path, 2, MAX_READ).await.unwrap_err().to_string();
     assert!(err.contains("cannot read log file"), "got: {err}");
 }
+
+#[tokio::test]
+async fn a_follower_tail_ends_exactly_where_its_polling_resumes() {
+    let (_dir, path) = temp_log(THREE_LINES.as_bytes());
+    let mut follower = LogFollower::start_at_end(&path, MAX_PENDING)
+        .await
+        .expect("should start");
+    append(&path, b"fourth\n").await;
+    let tail = follower
+        .tail(2, MAX_READ)
+        .await
+        .expect("should read the tail");
+    assert_eq!(tail, vec!["second", "third"]);
+    let appended = follower.poll_appended().await.expect("should poll");
+    assert_eq!(appended, vec!["fourth"]);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_follower_tail_reports_a_log_it_cannot_read() {
+    let dir = disk_dir();
+    let mut follower = LogFollower::start_at_end(dir.path(), MAX_PENDING)
+        .await
+        .expect("a directory opens like a file on linux");
+    let err = follower.tail(2, MAX_READ).await.unwrap_err().to_string();
+    assert!(err.contains("cannot read log file"), "got: {err}");
+}

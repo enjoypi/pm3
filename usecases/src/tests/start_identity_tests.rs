@@ -4,12 +4,12 @@ use super::*;
 async fn starting_a_service_that_is_still_stopping_queues_a_restart() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
-    start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
     crate::stop::stop_app(&mut table, &AppSelector::Name("api".to_string()), &ports)
         .await
         .expect("stop should succeed");
 
-    start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
 
     let record = table
         .find(&AppSelector::Name("api".to_string()))
@@ -26,7 +26,7 @@ async fn a_persistence_failure_lands_in_its_own_field() {
     let ports = FakePorts::new(1000);
     ports.fail_save();
     let mut table = ProcessTable::new();
-    let report = start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    let report = start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
     assert!(report.failure.is_none(), "the service did start");
     assert_eq!(report.outcomes.len(), 1);
     let err = report
@@ -41,7 +41,7 @@ async fn a_launch_failure_and_a_persistence_failure_are_reported_apart() {
     ports.fail_spawn_for("api");
     ports.fail_save();
     let mut table = ProcessTable::new();
-    let report = start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    let report = start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
     let launch = report.failure.expect("the launch failure is kept");
     assert!(matches!(launch, UsecaseError::Launch(_)), "got: {launch}");
     let unsaved = report
@@ -62,7 +62,7 @@ async fn an_unconfined_app_runs_without_a_sandbox_wrapper() {
         },
         ..spec("api")
     };
-    start_apps(&mut table, &[unconfined], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[unconfined], LOGS_DIR, &[], &ports).await;
     let launched = ports.spawned();
     let launch = launched.first().expect("one spawn recorded");
     assert_eq!(launch.program, "/usr/bin/true");
@@ -126,7 +126,7 @@ async fn a_scheduled_one_shot_app_is_registered_without_spawning() {
         schedule: Some("* * * * *".to_string()),
         ..spec("sweep")
     };
-    let report = start_apps(&mut table, &[task], LOGS_DIR, &ports).await;
+    let report = start_apps(&mut table, &[task], LOGS_DIR, &[], &ports).await;
     assert_eq!(report.outcomes[0].kind, StartKind::Scheduled);
     assert_eq!(ports.spawned_names(), Vec::<String>::new());
     let record = table
@@ -144,7 +144,7 @@ async fn a_scheduled_app_that_autorestarts_still_spawns() {
         schedule: Some("* * * * *".to_string()),
         ..spec("api")
     };
-    let report = start_apps(&mut table, &[service], LOGS_DIR, &ports).await;
+    let report = start_apps(&mut table, &[service], LOGS_DIR, &[], &ports).await;
     assert_eq!(report.outcomes[0].kind, StartKind::Spawned);
 }
 
@@ -187,7 +187,7 @@ async fn a_service_whose_dependency_is_probing_is_deferred() {
         crate::ports_test_helpers::spec_probed("db"),
         spec_with_deps("web", &["db"]),
     ];
-    let report = start_apps(&mut table, &specs, LOGS_DIR, &ports).await;
+    let report = start_apps(&mut table, &specs, LOGS_DIR, &[], &ports).await;
     assert_eq!(report.outcomes.len(), 2);
     let web = report
         .outcomes
@@ -200,6 +200,7 @@ async fn a_service_whose_dependency_is_probing_is_deferred() {
         vec![crate::start::DeferredStart {
             name: "web".to_string(),
             waiting_on: vec!["db".to_string()],
+            mode: crate::start::StartMode::Register,
         }]
     );
     assert!(report.failure.is_none());
@@ -214,7 +215,7 @@ async fn a_service_with_two_probing_dependencies_waits_for_both() {
         crate::ports_test_helpers::spec_probed("cache"),
         spec_with_deps("web", &["db", "cache"]),
     ];
-    let report = start_apps(&mut table, &specs, LOGS_DIR, &ports).await;
+    let report = start_apps(&mut table, &specs, LOGS_DIR, &[], &ports).await;
     let web = report
         .outcomes
         .iter()
@@ -226,6 +227,7 @@ async fn a_service_with_two_probing_dependencies_waits_for_both() {
         vec![crate::start::DeferredStart {
             name: "web".to_string(),
             waiting_on: vec!["db".to_string(), "cache".to_string()],
+            mode: crate::start::StartMode::Register,
         }]
     );
 }
@@ -235,7 +237,7 @@ async fn a_service_whose_dependency_has_no_probe_starts_right_away() {
     let ports = FakePorts::new(0);
     let mut table = ProcessTable::new();
     let specs = [spec("db"), spec_with_deps("web", &["db"])];
-    let report = start_apps(&mut table, &specs, LOGS_DIR, &ports).await;
+    let report = start_apps(&mut table, &specs, LOGS_DIR, &[], &ports).await;
     assert!(
         report
             .outcomes

@@ -16,6 +16,8 @@ pm3:
   memory_poll_interval_ms: 30000
   liveness_poll_interval_ms: 30000
   liveness_failure_threshold: 3
+  spec_resolve_concurrency: 4
+  timer_recheck_ms: 30000
   log_follow_interval_ms: 200
   log_tail_lines: 20
   log_read_max_bytes: 4194304
@@ -28,6 +30,8 @@ pm3:
   sops_identity_file: "${PM3_SOPS_IDENTITY_FILE:-}"
   sops_program: "${PM3_SOPS_PROGRAM:-sops}"
   sops_timeout_ms: 30000
+  kill_path: "${PM3_KILL_PATH:-/bin/kill}"
+  ps_path: "${PM3_PS_PATH:-/bin/ps}"
   restart:
     autorestart: true
     min_uptime_ms: 1000

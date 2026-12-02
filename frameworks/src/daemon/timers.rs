@@ -1,6 +1,8 @@
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
-use adapters::{Alert, ExitOutcome, Readiness, ReadyProbe, ReadyProber as _, SupervisionEffect};
+use adapters::{
+    Alert, Clock as _, ExitOutcome, Readiness, ReadyProbe, ReadyProber as _, SupervisionEffect,
+};
 use tokio::{sync::mpsc, task::JoinHandle};
 
 use super::{events::DaemonEvent, ports::DaemonPorts};
@@ -9,6 +11,7 @@ use super::{events::DaemonEvent, ports::DaemonPorts};
 pub struct TaskBoard {
     events: mpsc::Sender<DaemonEvent>,
     ports: Arc<DaemonPorts>,
+    recheck_ms: u64,
     fires: HashMap<String, JoinHandle<()>>,
     restarts: HashMap<String, JoinHandle<()>>,
     force_kills: HashMap<String, JoinHandle<()>>,
@@ -20,10 +23,15 @@ pub struct TaskBoard {
 
 impl TaskBoard {
     #[must_use]
-    pub fn new(events: mpsc::Sender<DaemonEvent>, ports: Arc<DaemonPorts>) -> Self {
+    pub fn new(
+        events: mpsc::Sender<DaemonEvent>,
+        ports: Arc<DaemonPorts>,
+        recheck_ms: u64,
+    ) -> Self {
         Self {
             events,
             ports,
+            recheck_ms,
             fires: HashMap::new(),
             restarts: HashMap::new(),
             force_kills: HashMap::new(),
@@ -40,11 +48,7 @@ impl TaskBoard {
         match effect {
             Se::ScheduleMemorySample { delay_ms } => self.schedule_memory_sample(delay_ms),
             Se::ScheduleLivenessSample { delay_ms } => self.schedule_liveness_sample(delay_ms),
-            Se::ArmTimer {
-                name,
-                fire_at_ms,
-                delay_ms,
-            } => self.arm(name, fire_at_ms, delay_ms),
+            Se::ArmTimer { name, fire_at_ms } => self.arm(name, fire_at_ms),
             Se::DisarmTimer { name } => abort(self.fires.remove(&name)),
             Se::ScheduleRestart { name, delay_ms } => self.schedule_restart(name, delay_ms),
             Se::CancelRestart { name } => abort(self.restarts.remove(&name)),
@@ -70,6 +74,11 @@ impl TaskBoard {
                 timeout_ms,
                 interval_ms,
             } => self.await_ready(name, generation, probe, timeout_ms, interval_ms),
+            Se::ProbeLiveness {
+                name,
+                generation,
+                probe,
+            } => self.probe_liveness(name, generation, probe),
             Se::CancelReady { name } => abort(self.ready.remove(&name)),
             Se::Notify(alert) => self.notify(alert),
         }
@@ -98,6 +107,22 @@ impl TaskBoard {
                     name,
                     generation,
                     outcome,
+                })
+                .await
+                .ok();
+        });
+    }
+
+    fn probe_liveness(&self, name: String, generation: u64, probe: ReadyProbe) {
+        let ports = Arc::clone(&self.ports);
+        let events = self.events.clone();
+        tokio::spawn(async move {
+            let verdict = ports.check_ready(&probe).await;
+            events
+                .send(DaemonEvent::LivenessChecked {
+                    name,
+                    generation,
+                    verdict,
                 })
                 .await
                 .ok();
@@ -197,12 +222,26 @@ impl TaskBoard {
         self.ready.insert(name, task);
     }
 
-    fn arm(&mut self, name: String, fire_at_ms: u64, delay_ms: u64) {
+    fn arm(&mut self, name: String, fire_at_ms: u64) {
+        abort(self.fires.remove(&name));
         let fired = DaemonEvent::Fire {
             name: name.clone(),
             fire_at_ms,
         };
-        rearm(&mut self.fires, name, delay_ms, &self.events, fired);
+        let ports = Arc::clone(&self.ports);
+        let sender = self.events.clone();
+        let recheck_ms = self.recheck_ms;
+        let task = tokio::spawn(async move {
+            loop {
+                let wait_ms = fire_wait_ms(fire_at_ms, ports.now_ms(), recheck_ms);
+                if wait_ms == 0 {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(wait_ms)).await;
+            }
+            sender.send(fired).await.ok();
+        });
+        self.fires.insert(name, task);
     }
 
     fn schedule_restart(&mut self, name: String, delay_ms: u64) {
@@ -259,6 +298,10 @@ fn spawn_delayed(
         tokio::time::sleep(Duration::from_millis(delay_ms)).await;
         sender.send(event).await.ok();
     })
+}
+
+fn fire_wait_ms(fire_at_ms: u64, now_ms: u64, recheck_ms: u64) -> u64 {
+    fire_at_ms.saturating_sub(now_ms).min(recheck_ms)
 }
 
 fn abort(task: Option<JoinHandle<()>>) {

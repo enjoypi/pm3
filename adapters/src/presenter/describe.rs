@@ -1,17 +1,16 @@
-use usecases::{EnvDisplay, ProcessView};
-
 use super::fields::{
     MISSING, format_cpu, format_env_origin, format_list, format_memory, format_pid, format_sandbox,
     format_stamp, format_uptime, pad, widest,
 };
+use crate::http::{EnvDisplayDto, ProcessViewDto};
 
 const LABEL_GAP: &str = "  ";
 const ENV_LABEL: &str = "env";
 
 #[must_use]
-pub fn render_describe(view: &ProcessView) -> String {
+pub fn render_describe(view: &ProcessViewDto) -> String {
     let fixed = render_rows(&describe_rows(view));
-    let environment = render_env_block(&view.env);
+    let environment = render_env_block(&view.env_masked);
     if environment.is_empty() {
         return fixed;
     }
@@ -27,7 +26,7 @@ fn render_rows(rows: &[(&'static str, String)]) -> String {
     lines.join("\n")
 }
 
-fn render_env_block(shown: &[EnvDisplay]) -> String {
+fn render_env_block(shown: &[EnvDisplayDto]) -> String {
     if shown.is_empty() {
         return String::new();
     }
@@ -36,18 +35,18 @@ fn render_env_block(shown: &[EnvDisplay]) -> String {
     lines.join("\n")
 }
 
-fn env_line(entry: &EnvDisplay, width: usize) -> String {
+fn env_line(entry: &EnvDisplayDto, width: usize) -> String {
     let key = pad(&entry.key, width);
     let value = &entry.value;
-    let scope = entry.scope.as_str();
+    let scope = &entry.scope;
     format!("{ENV_LABEL} {key}{LABEL_GAP}{value}  ({scope})")
 }
 
-fn describe_rows(view: &ProcessView) -> Vec<(&'static str, String)> {
+fn describe_rows(view: &ProcessViewDto) -> Vec<(&'static str, String)> {
     vec![
         ("id", view.pm_id.to_string()),
         ("name", view.name.clone()),
-        ("status", view.status.as_str().to_string()),
+        ("status", view.status.clone()),
         ("pid", format_pid(view.pid)),
         ("uptime", format_uptime(view.uptime_ms)),
         ("memory", format_memory(view.rss_kib)),
@@ -74,7 +73,7 @@ fn describe_rows(view: &ProcessView) -> Vec<(&'static str, String)> {
         ("writable roots", format_list(&view.writable_roots)),
         (
             ENV_LABEL,
-            format_env_origin(view.env_origin, view.env_declared),
+            format_env_origin(&view.env_origin, view.env_declared),
         ),
     ]
 }

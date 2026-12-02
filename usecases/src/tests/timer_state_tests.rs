@@ -103,3 +103,16 @@ fn generations_do_not_collide_across_apps() {
 fn the_current_generation_of_an_app_that_never_launched_is_the_first_one() {
     assert_eq!(TimerState::new().current_generation("web"), 0);
 }
+
+#[test]
+fn arming_never_starts_before_the_last_fire() {
+    let mut state = TimerState::new();
+    state.record_fire("nightly", 5000);
+    assert_eq!(state.arm_floor("nightly", 1000), 5000);
+    assert_eq!(state.arm_floor("nightly", 9000), 9000);
+}
+
+#[test]
+fn an_app_that_never_fired_arms_from_now() {
+    assert_eq!(TimerState::new().arm_floor("nightly", 1000), 1000);
+}

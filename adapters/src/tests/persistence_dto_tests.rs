@@ -172,3 +172,23 @@ fn a_document_saved_without_a_known_boot_carries_none() {
     let doc = encode_states(&[sample_record("web")], None);
     assert_eq!(doc.boot, None);
 }
+
+#[test]
+fn decode_restores_a_restart_still_backing_off() {
+    let mut record = stopped_record("web");
+    record.runtime.restart_due_at_ms = Some(STARTED_AT_MS);
+    let mut doc = encode_states(&[record], None);
+    let restored = decoded(doc.services.pop().expect("one encoded service"));
+    assert_eq!(restored.restart_due_at_ms, Some(STARTED_AT_MS));
+}
+
+#[test]
+fn an_idle_service_writes_no_restart_due_time() {
+    let doc = encode_states(&[stopped_record("web")], None);
+    let yaml = serde_yaml2::to_string(&doc).expect("the dump document serializes");
+    assert!(!yaml.contains("restart_due_at_ms"), "got: {yaml}");
+    let parsed: DumpDocument = serde_yaml2::from_str(&yaml).expect("the dump parses");
+    let restored = decode_state(parsed.services.into_iter().next().expect("one service"))
+        .expect("should decode one service");
+    assert_eq!(restored.restart_due_at_ms, None);
+}

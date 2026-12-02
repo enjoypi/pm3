@@ -26,7 +26,7 @@ async fn a_timeout_with_a_waiter_that_already_started_keeps_it_running() {
     let effect = start_probed(&mut supervisor, &ports, "db").await;
     let generation = generation_of(&effect);
     let specs = vec![spec("web")];
-    start_apps(&mut supervisor.table, &specs, LOGS_DIR, &ports).await;
+    start_apps(&mut supervisor.table, &specs, LOGS_DIR, &[], &ports).await;
     supervisor
         .waiters
         .insert("db".to_string(), vec!["web".to_string()]);
@@ -59,7 +59,7 @@ async fn a_timeout_still_cascades_when_the_terminate_fails() {
 }
 
 #[tokio::test]
-async fn a_waiter_that_fails_to_launch_is_marked_errored_and_cascades() {
+async fn a_waiter_that_keeps_failing_to_launch_is_marked_errored_and_cascades() {
     let mut supervisor = supervisor();
     let ports = FakePorts::new(0);
     let specs = vec![
@@ -69,6 +69,12 @@ async fn a_waiter_that_fails_to_launch_is_marked_errored_and_cascades() {
     ];
     let generation = start_batch(&mut supervisor, &ports, &specs).await;
     ports.fail_spawn_for("web");
+    supervisor
+        .table
+        .find_by_name_mut("web")
+        .expect("web should be declared")
+        .runtime
+        .unstable_restarts = 1;
 
     supervisor.on_ready("db", generation, &ports).await;
 
@@ -244,7 +250,7 @@ async fn a_failed_dependency_blocks_the_waiter_even_after_the_other_readies() {
         .on_ready("cache", generation_for(&effects, "cache"), &ports)
         .await;
     assert_eq!(status_of(&supervisor, "web"), ProcessStatus::Errored);
-    assert!(!ports.spawned_names().contains(&"web".to_string()));
+    assert!(!ports.spawned_names().iter().any(|item| item == "web"));
 }
 
 #[tokio::test]
@@ -272,6 +278,12 @@ async fn a_waiter_launch_failure_reports_a_save_failure() {
     let specs = vec![spec_probed("db"), spec_with_deps("web", &["db"])];
     let generation = start_batch(&mut supervisor, &ports, &specs).await;
     ports.fail_spawn_for("web");
+    supervisor
+        .table
+        .find_by_name_mut("web")
+        .expect("web should be declared")
+        .runtime
+        .unstable_restarts = 1;
     ports.fail_save();
 
     supervisor.on_ready("db", generation, &ports).await;
@@ -311,7 +323,7 @@ async fn a_scheduled_waiter_is_armed_instead_of_executed() {
     supervisor.on_ready("db", generation, &ports).await;
 
     assert!(
-        !ports.spawned_names().contains(&"job".to_string()),
+        !ports.spawned_names().iter().any(|item| item == "job"),
         "a cron job must wait for its schedule: {:?}",
         ports.spawned_names()
     );

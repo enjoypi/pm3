@@ -27,13 +27,13 @@ fn a_state_file_from_an_earlier_boot_loses_its_pids() {
 }
 
 #[test]
-fn a_state_file_written_before_pm3_recorded_boots_keeps_its_pids() {
-    assert_eq!(PidTrust::of(None, Some(CURRENT_BOOT)), PidTrust::Kept);
+fn a_state_file_written_before_pm3_recorded_boots_cannot_vouch_for_its_pids() {
+    assert_eq!(PidTrust::of(None, Some(CURRENT_BOOT)), PidTrust::Unknown);
 }
 
 #[test]
-fn a_host_that_cannot_report_its_boot_keeps_the_recorded_pids() {
-    assert_eq!(PidTrust::of(Some(EARLIER_BOOT), None), PidTrust::Kept);
+fn a_host_that_cannot_report_its_boot_cannot_vouch_for_the_recorded_pids() {
+    assert_eq!(PidTrust::of(Some(EARLIER_BOOT), None), PidTrust::Unknown);
 }
 
 #[tokio::test]

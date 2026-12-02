@@ -1,4 +1,4 @@
-use adapters::{StartKind, SupervisionRequest};
+use adapters::{Clock as _, StartKind, SupervisionEffect, SupervisionRequest};
 
 use super::{shared::*, test_helpers::*, *};
 
@@ -91,11 +91,14 @@ async fn an_app_without_a_schedule_never_arms_a_timer() {
     assert_eq!(described(&mut harness, "web").await.next_fire_ms, None);
 }
 
-#[tokio::test(start_paused = true)]
-async fn an_armed_timer_queues_its_fire_when_it_comes_due() {
+#[tokio::test]
+async fn an_armed_timer_queues_its_fire_once_the_wall_clock_reaches_it() {
     let mut harness = harness();
-    start_scheduled(&mut harness, "tick", "* * * * *").await;
-    let armed = armed_fire(&mut harness, "tick").await;
+    let armed = harness.daemon.ports.now_ms() + 30;
+    harness.daemon.board.apply(SupervisionEffect::ArmTimer {
+        name: "tick".to_string(),
+        fire_at_ms: armed,
+    });
 
     let queued = harness
         .events
@@ -105,6 +108,10 @@ async fn an_armed_timer_queues_its_fire_when_it_comes_due() {
     assert!(
         matches!(queued, DaemonEvent::Fire { ref name, fire_at_ms } if name == "tick" && fire_at_ms == armed),
         "unexpected event: {queued:?}"
+    );
+    assert!(
+        harness.daemon.ports.now_ms() >= armed,
+        "fired before its wall-clock time"
     );
 }
 

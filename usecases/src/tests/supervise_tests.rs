@@ -13,7 +13,7 @@ const UNOBSERVED: ExitOutcome = ExitOutcome::Unobserved;
 
 async fn running_table(ports: &FakePorts, candidate: AppSpec) -> ProcessTable {
     let mut table = ProcessTable::new();
-    start_apps(&mut table, &[candidate], LOGS_DIR, ports).await;
+    start_apps(&mut table, &[candidate], LOGS_DIR, &[], ports).await;
     table
 }
 
@@ -301,4 +301,37 @@ async fn a_user_restart_still_bypasses_the_breaker() {
         ExitAction::RestartAfter { delay_ms: 0 },
         "an operator asked for this restart"
     );
+}
+
+#[tokio::test]
+async fn a_backoff_remembers_when_the_restart_is_due() {
+    let ports = FakePorts::new(1000);
+    let mut table = running_table(&ports, spec("api")).await;
+    ports.advance_to(9000);
+
+    handle_child_exit(&mut table, "api", CRASH, &ports).await;
+
+    let record = table.find(&AppSelector::Id(1)).expect("record present");
+    assert_eq!(record.runtime.restart_due_at_ms, Some(9250));
+}
+
+#[tokio::test]
+async fn a_settled_exit_leaves_no_restart_due() {
+    let ports = FakePorts::new(1000);
+    let mut table = running_table(&ports, spec("api")).await;
+    table
+        .find_mut(&AppSelector::Id(1))
+        .expect("record present")
+        .runtime
+        .restart_due_at_ms = Some(7);
+    table
+        .find_mut(&AppSelector::Id(1))
+        .expect("record present")
+        .runtime
+        .mark_stopping();
+
+    handle_child_exit(&mut table, "api", CLEAN, &ports).await;
+
+    let record = table.find(&AppSelector::Id(1)).expect("record present");
+    assert_eq!(record.runtime.restart_due_at_ms, None);
 }

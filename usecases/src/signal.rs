@@ -1,8 +1,6 @@
 use entities::parse_signal_name;
 
-use crate::{
-    Liveness, Ports, Result, SignalScope, UsecaseError, selector::AppSelector, table::ProcessTable,
-};
+use crate::{Liveness, Ports, Result, UsecaseError, selector::AppSelector, table::ProcessTable};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SignalOutcome {
@@ -29,9 +27,7 @@ pub async fn signal_app(
     if !owns_pid {
         return Err(UsecaseError::NotRunning(name));
     }
-    ports
-        .deliver(&signal, live, SignalScope::ProcessGroup)
-        .await?;
+    ports.deliver(&signal, live).await?;
     log_signalled(&name, live, &signal);
     Ok(SignalOutcome { name, signal })
 }

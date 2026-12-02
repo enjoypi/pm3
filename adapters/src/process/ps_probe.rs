@@ -10,8 +10,6 @@ use usecases::{Liveness, ProcessProbe, ResourceSample};
 use super::timed::{CommandOutcome, capture_timed, identity_of, poll_until, wait_gone_with};
 use crate::exit_status::UNKNOWN_EXIT_CODE;
 
-pub const PS_PROGRAM: &str = "/bin/ps";
-
 const NO_SUCH_PROCESS_CODE: i32 = 1;
 const WIDE_FLAG: &str = "-ww";
 const FORMAT_FLAG: &str = "-o";
@@ -51,8 +49,8 @@ impl PsProcessProbe {
     }
 
     #[must_use]
-    pub fn with_timeout(timeout_ms: u64, poll_interval_ms: u64) -> Self {
-        Self::new(PS_PROGRAM.to_string(), timeout_ms, poll_interval_ms)
+    pub fn with_timeout(ps_path: &str, timeout_ms: u64, poll_interval_ms: u64) -> Self {
+        Self::new(ps_path.to_string(), timeout_ms, poll_interval_ms)
     }
 
     fn step(&self) -> Duration {

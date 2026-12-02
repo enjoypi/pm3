@@ -9,7 +9,7 @@ const POLL_MS: u64 = 20;
 const MISSING_PID: u32 = 2_147_483_647;
 
 fn probe() -> WinProcessProbe {
-    WinProcessProbe::with_timeout(5_000, POLL_MS)
+    WinProcessProbe::with_timeout("ps", 5_000, POLL_MS)
 }
 
 fn row(parent: Option<u32>) -> Row {

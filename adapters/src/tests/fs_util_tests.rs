@@ -52,3 +52,17 @@ async fn removing_a_directory_reports_the_failure() {
     let dir = tempfile::tempdir().expect("temp dir");
     assert!(remove_if_present(dir.path()).await.is_err());
 }
+
+#[test]
+fn the_directory_holding_a_renamed_file_is_flushed() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    sync_parent(&dir.path().join("dump.yaml")).expect("flush the directory entry");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_missing_parent_directory_cannot_be_flushed() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("absent").join("dump.yaml");
+    assert!(sync_parent(&path).is_err());
+}

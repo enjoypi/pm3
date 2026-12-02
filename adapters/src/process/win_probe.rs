@@ -18,7 +18,7 @@ pub struct WinProcessProbe {
 
 impl WinProcessProbe {
     #[must_use]
-    pub const fn with_timeout(_timeout_ms: u64, poll_interval_ms: u64) -> Self {
+    pub const fn with_timeout(_ps_path: &str, _timeout_ms: u64, poll_interval_ms: u64) -> Self {
         Self { poll_interval_ms }
     }
 

@@ -121,6 +121,9 @@ const fn validate_intervals(pm3: &Pm3Config) -> Result<(), ConfigError> {
             pm3.log_rotate_interval_ms,
         ));
     }
+    if pm3.timer_recheck_ms < 1 {
+        return Err(ConfigError::InvalidTimerRecheck(pm3.timer_recheck_ms));
+    }
     if pm3.ready_poll_interval_ms < 1 {
         return Err(ConfigError::InvalidReadyPollInterval(
             pm3.ready_poll_interval_ms,
@@ -147,6 +150,11 @@ fn validate_choices(pm3: &Pm3Config) -> Result<(), ConfigError> {
     if pm3.liveness_failure_threshold < 1 {
         return Err(ConfigError::InvalidLivenessThreshold(
             pm3.liveness_failure_threshold,
+        ));
+    }
+    if pm3.spec_resolve_concurrency < 1 {
+        return Err(ConfigError::InvalidSpecResolveConcurrency(
+            pm3.spec_resolve_concurrency,
         ));
     }
     if pm3.restart.min_uptime_ms < 1 {
@@ -210,6 +218,8 @@ fn validate_programs(pm3: &Pm3Config) -> Result<(), ConfigError> {
     reject_empty("pm3.service.schtasks_path", &pm3.service.schtasks_path)?;
     reject_empty("pm3.service.taskkill_path", &pm3.service.taskkill_path)?;
     reject_empty("pm3.sops_program", &pm3.sops_program)?;
+    reject_empty("pm3.kill_path", &pm3.kill_path)?;
+    reject_empty("pm3.ps_path", &pm3.ps_path)?;
     reject_empty(
         "pm3.notify.osascript_program",
         &pm3.notify.osascript_program,

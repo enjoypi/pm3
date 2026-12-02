@@ -254,3 +254,37 @@ fn parsing_turns_every_windows_root_into_forward_slashes() {
         ]
     );
 }
+
+#[test]
+fn a_config_without_host_tool_paths_keeps_the_classic_locations() {
+    let cfg = parse_config(&valid_yaml()).expect("should parse");
+    assert_eq!(cfg.pm3.kill_path, "/bin/kill");
+    assert_eq!(cfg.pm3.ps_path, "/bin/ps");
+}
+
+#[test]
+fn the_embedded_config_spells_out_the_host_tool_paths() {
+    let resolved = crate::config::substitute_env_vars(crate::DEFAULT_CONFIG).expect("substitute");
+    let cfg = parse_config(&resolved).expect("the embedded config should parse");
+    assert_eq!(cfg.pm3.kill_path, "/bin/kill");
+    assert_eq!(cfg.pm3.ps_path, "/bin/ps");
+}
+
+#[test]
+fn a_config_without_a_resolve_concurrency_resolves_four_at_a_time() {
+    let cfg = parse_config(&valid_yaml()).expect("should parse");
+    assert_eq!(cfg.pm3.spec_resolve_concurrency, 4);
+}
+
+#[test]
+fn a_config_without_a_timer_recheck_rechecks_every_thirty_seconds() {
+    let cfg = parse_config(&valid_yaml()).expect("should parse");
+    assert_eq!(cfg.pm3.timer_recheck_ms, 30000);
+}
+
+#[test]
+fn the_embedded_config_spells_out_the_timer_recheck() {
+    let resolved = crate::config::substitute_env_vars(crate::DEFAULT_CONFIG).expect("substitute");
+    let cfg = parse_config(&resolved).expect("the embedded config should parse");
+    assert_eq!(cfg.pm3.timer_recheck_ms, 30000);
+}

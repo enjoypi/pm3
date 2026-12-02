@@ -12,6 +12,7 @@ dependencies = [
  "ctor",
  "fastrand",
  "futures-util",
+ "rustix",
  "serde",
  "serde_json",
  "serde_yaml2",

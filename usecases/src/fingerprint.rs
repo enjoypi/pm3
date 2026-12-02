@@ -90,6 +90,11 @@ pub fn pid_was_recycled(observed: &Liveness, expected: Option<&str>) -> bool {
     current != expected
 }
 
+#[must_use]
+pub fn identity_confirmed(observed: &Liveness, expected: Option<&str>) -> bool {
+    matches!((observed, expected), (Liveness::Alive(current), Some(expected)) if current == expected)
+}
+
 const fn network_label(allowed: bool) -> &'static str {
     if allowed {
         NETWORK_ALLOWED

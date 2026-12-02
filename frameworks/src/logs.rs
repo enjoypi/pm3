@@ -56,18 +56,15 @@ pub async fn run_logs(
     let count = request
         .lines
         .unwrap_or_else(|| log_tail_lines(&session.config.pm3));
-    let tail = read_tails(
-        &targets,
-        count,
-        session.config.pm3.log_read_max_bytes,
-        strict,
-    )
-    .await?;
+    let max_bytes = session.config.pm3.log_read_max_bytes;
     if !request.follow {
-        return Ok(Some(tail));
+        return read_tails(&targets, count, max_bytes, strict)
+            .await
+            .map(Some);
     }
-    emit(&tail);
-    follow_targets(&session, &targets, strict, request.polls, emit).await?;
+    let mut followers = open_followers(&targets, strict, max_bytes).await?;
+    emit(&follower_tails(&mut followers, count, max_bytes).await?);
+    follow_targets(&session, &mut followers, request.polls, emit).await?;
     Ok(None)
 }
 
@@ -172,17 +169,17 @@ async fn read_tails(
                 continue;
             }
         };
-        append_lines(&mut output, target, &lines);
+        append_lines(&mut output, &target.prefix, &lines);
     }
     Ok(output)
 }
 
-fn append_lines(output: &mut String, target: &LogTarget, lines: &[String]) {
+fn append_lines(output: &mut String, prefix: &str, lines: &[String]) {
     for line in lines {
         if !output.is_empty() {
             output.push('\n');
         }
-        output.push_str(&target.prefix);
+        output.push_str(prefix);
         output.push_str(line);
     }
 }
@@ -212,18 +209,28 @@ struct ActiveFollower {
     follower: LogFollower,
 }
 
+async fn follower_tails(
+    followers: &mut [ActiveFollower],
+    count: usize,
+    max_bytes: u64,
+) -> Result<String> {
+    let mut output = String::new();
+    for active in followers {
+        let lines = active.follower.tail(count, max_bytes).await?;
+        append_lines(&mut output, &active.prefix, &lines);
+    }
+    Ok(output)
+}
+
 async fn follow_targets(
     session: &Session,
-    targets: &[LogTarget],
-    strict: bool,
+    followers: &mut [ActiveFollower],
     polls: u32,
     emit: &(dyn Fn(&str) + Send + Sync),
 ) -> Result<()> {
     let interval = Duration::from_millis(session.config.pm3.log_follow_interval_ms);
-    let mut followers =
-        open_followers(targets, strict, session.config.pm3.log_read_max_bytes).await?;
     for _poll in 0..polls {
-        for active in &mut followers {
+        for active in &mut *followers {
             for line in active.follower.poll_appended().await? {
                 emit(&format!("{}{line}", active.prefix));
             }

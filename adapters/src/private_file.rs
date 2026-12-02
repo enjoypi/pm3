@@ -46,7 +46,7 @@ async fn set_sweep_proof(_path: &Path) -> Result<()> {
 
 async fn fill(mut file: File, contents: &[u8]) -> Result<()> {
     let written = file.write_all(contents).await;
-    written.and(file.flush().await)
+    written.and(file.flush().await).and(file.sync_all().await)
 }
 
 pub async fn append_private(path: &Path) -> Result<File> {

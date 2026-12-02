@@ -7,6 +7,7 @@ const POLL_STEP_MS: u64 = 20;
 
 const UNUSABLE_PID: u32 = u32::MAX;
 const PROBE_TIMEOUT_MS: u64 = 5000;
+const PS_PATH: &str = "/bin/ps";
 
 fn fake_ps(dir: &tempfile::TempDir, body: &str) -> PathBuf {
     crate::platform::script(dir.path(), "ps", body, "")
@@ -23,7 +24,7 @@ fn probe_with(body: &str) -> (tempfile::TempDir, PsProcessProbe) {
 
 #[tokio::test]
 async fn a_live_process_reports_its_start_time_as_the_identity() {
-    let token = PsProcessProbe::with_timeout(PROBE_TIMEOUT_MS, POLL_STEP_MS)
+    let token = PsProcessProbe::with_timeout(PS_PATH, PROBE_TIMEOUT_MS, POLL_STEP_MS)
         .identity(std::process::id())
         .await
         .into_token()
@@ -33,7 +34,7 @@ async fn a_live_process_reports_its_start_time_as_the_identity() {
 
 #[tokio::test]
 async fn the_identity_of_a_live_process_stays_stable_across_probes() {
-    let probe = PsProcessProbe::with_timeout(PROBE_TIMEOUT_MS, POLL_STEP_MS);
+    let probe = PsProcessProbe::with_timeout(PS_PATH, PROBE_TIMEOUT_MS, POLL_STEP_MS);
     let pid = std::process::id();
     let first = probe.identity(pid).await;
     let second = probe.identity(pid).await;
@@ -43,7 +44,7 @@ async fn the_identity_of_a_live_process_stays_stable_across_probes() {
 #[tokio::test]
 async fn a_pid_no_process_can_hold_reads_as_gone() {
     assert_eq!(
-        PsProcessProbe::with_timeout(PROBE_TIMEOUT_MS, POLL_STEP_MS)
+        PsProcessProbe::with_timeout(PS_PATH, PROBE_TIMEOUT_MS, POLL_STEP_MS)
             .identity(UNUSABLE_PID)
             .await,
         Liveness::Gone
@@ -265,7 +266,7 @@ async fn a_memory_sample_sums_the_whole_process_group() {
 
 #[tokio::test]
 async fn a_live_process_reports_its_resource_usage() {
-    let sampled = PsProcessProbe::with_timeout(PROBE_TIMEOUT_MS, POLL_STEP_MS)
+    let sampled = PsProcessProbe::with_timeout(PS_PATH, PROBE_TIMEOUT_MS, POLL_STEP_MS)
         .resource_usage(&[std::process::id()])
         .await;
     let sample = sampled
@@ -435,7 +436,7 @@ async fn force_kill_group(pgid: u32) {
         .output()
         .await
         .ok();
-    PsProcessProbe::with_timeout(PROBE_TIMEOUT_MS, POLL_STEP_MS)
+    PsProcessProbe::with_timeout(PS_PATH, PROBE_TIMEOUT_MS, POLL_STEP_MS)
         .wait_group_gone(pgid, PROBE_TIMEOUT_MS)
         .await;
 }
@@ -444,7 +445,7 @@ async fn force_kill_group(pgid: u32) {
 async fn a_real_group_whose_child_outlived_its_leader_does_not_drain() {
     let pgid = lead_a_group("sleep 30 & exit 0").await;
 
-    let drained = PsProcessProbe::with_timeout(PROBE_TIMEOUT_MS, POLL_STEP_MS)
+    let drained = PsProcessProbe::with_timeout(PS_PATH, PROBE_TIMEOUT_MS, POLL_STEP_MS)
         .wait_group_gone(pgid, 60)
         .await;
 
@@ -460,7 +461,7 @@ async fn a_real_group_that_truly_emptied_drains() {
     let pgid = lead_a_group("exit 0").await;
 
     assert!(
-        PsProcessProbe::with_timeout(PROBE_TIMEOUT_MS, POLL_STEP_MS)
+        PsProcessProbe::with_timeout(PS_PATH, PROBE_TIMEOUT_MS, POLL_STEP_MS)
             .wait_group_gone(pgid, 60_000)
             .await,
         "a group whose every member left must read as drained"

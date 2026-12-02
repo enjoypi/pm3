@@ -454,15 +454,11 @@ fn default_writable_roots(
         return Vec::new();
     }
     let hidden = pm3_owned_roots(defaults);
-    let candidates = [
-        Some(cwd),
-        Some(defaults.roots.logs_dir),
-        tmp_root(defaults, &hidden),
-    ]
-    .into_iter()
-    .flatten()
-    .filter(|value| !value.is_empty())
-    .map(ToString::to_string);
+    let candidates = [Some(cwd), tmp_root(defaults, &hidden)]
+        .into_iter()
+        .flatten()
+        .filter(|value| !value.is_empty())
+        .map(ToString::to_string);
     dedup_roots(candidates)
 }
 

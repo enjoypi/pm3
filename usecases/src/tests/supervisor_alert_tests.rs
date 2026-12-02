@@ -5,7 +5,8 @@ use crate::{
     alert::{Alert, AlertKind},
     ports::ExitOutcome,
     ports_test_helpers::{
-        FakePorts, LOGS_DIR, StaticResolver, spec, spec_probed, spec_with_deps, supervisor,
+        FakePorts, LOGS_DIR, StaticResolver, sample_liveness, spec, spec_probed, spec_with_deps,
+        supervisor,
     },
     selector::AppSelector,
     start::start_apps,
@@ -17,7 +18,7 @@ async fn launch(
     ports: &FakePorts,
     specs: &[AppSpec],
 ) -> Vec<SupervisionEffect> {
-    let report = start_apps(&mut supervisor.table, specs, LOGS_DIR, ports).await;
+    let report = start_apps(&mut supervisor.table, specs, LOGS_DIR, &[], ports).await;
     let mut effects = Vec::new();
     supervisor.watch_all(&report.outcomes, &mut effects);
     for deferred in report.pending {
@@ -139,14 +140,14 @@ async fn a_looping_liveness_failure_alerts_once() {
     launch(&mut supervisor, &ports, &[watched]).await;
     ports.break_liveness();
 
-    let first = supervisor.on_liveness_sample(1, 1, &ports).await;
+    let first = sample_liveness(&mut supervisor, 1, 1, &ports).await;
     supervisor
         .table
         .find_by_name_mut("api")
         .expect("record present")
         .runtime
         .mark_online();
-    let second = supervisor.on_liveness_sample(1, 1, &ports).await;
+    let second = sample_liveness(&mut supervisor, 1, 1, &ports).await;
 
     assert_eq!(alerts_in(&first), alert("api", AlertKind::LivenessKilled));
     assert_eq!(alerts_in(&second), []);

@@ -57,6 +57,8 @@ pub fn pm3_config_with_home(home: &str) -> Pm3Config {
         memory_poll_interval_ms: MEMORY_POLL_INTERVAL_MS,
         liveness_poll_interval_ms: LIVENESS_POLL_INTERVAL_MS,
         liveness_failure_threshold: LIVENESS_FAILURE_THRESHOLD,
+        spec_resolve_concurrency: 4,
+        timer_recheck_ms: 30000,
         log_follow_interval_ms: FOLLOW_INTERVAL_MS,
         log_tail_lines: LOG_TAIL_LINES,
         log_read_max_bytes: 4_194_304,
@@ -68,6 +70,8 @@ pub fn pm3_config_with_home(home: &str) -> Pm3Config {
         request_body_limit_bytes: BODY_LIMIT_BYTES,
         sops_identity_file: String::new(),
         sops_program: "sops".to_string(),
+        kill_path: "/bin/kill".to_string(),
+        ps_path: "/bin/ps".to_string(),
         sops_timeout_ms: 5000,
         restart: RestartConfig {
             autorestart: true,
@@ -85,23 +89,27 @@ pub fn pm3_config_with_home(home: &str) -> Pm3Config {
             minimal_read_roots: vec![MINIMAL_READ_ROOT.to_string()],
             forbidden_writable_roots: vec![FORBIDDEN_WRITABLE_ROOT.to_string()],
         },
-        service: ServiceConfig {
-            label: SERVICE_LABEL.to_string(),
-            restart_delay_secs: SERVICE_RESTART_DELAY_SECS,
-            restart_condition: SERVICE_RESTART_CONDITION.to_string(),
-            max_tasks: SERVICE_MAX_TASKS,
-            cpu_quota_percent: SERVICE_CPU_QUOTA_PERCENT,
-            wait_for_network: false,
-            launchctl_path: LAUNCHCTL_PATH.to_string(),
-            systemctl_path: SYSTEMCTL_PATH.to_string(),
-            loginctl_path: LOGINCTL_PATH.to_string(),
-            schtasks_path: SCHTASKS_PATH.to_string(),
-            taskkill_path: TASKKILL_PATH.to_string(),
-        },
+        service: service_config(),
         notify: NotifyConfig {
             enabled: false,
             ..NotifyConfig::default()
         },
+    }
+}
+
+fn service_config() -> ServiceConfig {
+    ServiceConfig {
+        label: SERVICE_LABEL.to_string(),
+        restart_delay_secs: SERVICE_RESTART_DELAY_SECS,
+        restart_condition: SERVICE_RESTART_CONDITION.to_string(),
+        max_tasks: SERVICE_MAX_TASKS,
+        cpu_quota_percent: SERVICE_CPU_QUOTA_PERCENT,
+        wait_for_network: false,
+        launchctl_path: LAUNCHCTL_PATH.to_string(),
+        systemctl_path: SYSTEMCTL_PATH.to_string(),
+        loginctl_path: LOGINCTL_PATH.to_string(),
+        schtasks_path: SCHTASKS_PATH.to_string(),
+        taskkill_path: TASKKILL_PATH.to_string(),
     }
 }
 

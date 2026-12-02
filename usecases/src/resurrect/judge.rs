@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use super::{PidTrust, log_rebooted_pid, log_spared_evict, log_unverifiable_binary};
 use crate::{
-    Liveness, Ports, SignalScope,
-    fingerprint::{pid_was_recycled, render_identity},
+    Liveness, Ports,
+    fingerprint::{identity_confirmed, render_identity},
     record::ProcessRecord,
 };
 
@@ -27,18 +27,6 @@ pub(super) enum Change {
 }
 
 impl Change {
-    pub(super) const fn eviction_scope(self) -> SignalScope {
-        match self {
-            Self::Unknown | Self::Unreadable => SignalScope::SinglePid,
-            Self::Gone
-            | Self::Reused
-            | Self::Launch
-            | Self::Binary
-            | Self::Rebooted
-            | Self::Restart => SignalScope::ProcessGroup,
-        }
-    }
-
     pub(super) const fn as_str(self) -> &'static str {
         match self {
             Self::Unknown => "unknown",
@@ -122,19 +110,12 @@ async fn judge_verdict(
         return respawn(Change::Rebooted, None);
     }
     let (Some(pid), Some(identity)) = (record.runtime.pid, record.runtime.identity.as_ref()) else {
-        let unverified = surviving_pid(
-            &record.runtime.name,
-            record.runtime.pid,
-            None,
-            trust,
-            observed,
-        );
-        return respawn(Change::Unknown, unverified);
+        return respawn(Change::Unknown, None);
     };
     let token = match observed.get(&pid).cloned().unwrap_or(Liveness::Unreadable) {
         Liveness::Alive(token) => token,
         Liveness::Gone => return respawn(Change::Gone, None),
-        Liveness::Unreadable => return respawn(Change::Unreadable, Some(pid)),
+        Liveness::Unreadable => return respawn(Change::Unreadable, None),
     };
     if token != identity.token {
         return respawn(Change::Reused, None);
@@ -175,7 +156,7 @@ pub(super) fn surviving_pid(
     if matches!(liveness, Liveness::Gone) {
         return None;
     }
-    if pid_was_recycled(liveness, expected) {
+    if !identity_confirmed(liveness, expected) {
         log_spared_evict(app, pid);
         return None;
     }

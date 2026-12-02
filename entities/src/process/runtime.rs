@@ -30,6 +30,7 @@ pub struct ProcessRuntime {
     pub supervised_restart: bool,
     pub liveness_failures: u32,
     pub schedule_armed: bool,
+    pub restart_due_at_ms: Option<u64>,
 }
 
 impl ProcessRuntime {
@@ -49,6 +50,7 @@ impl ProcessRuntime {
             supervised_restart: false,
             liveness_failures: 0,
             schedule_armed: false,
+            restart_due_at_ms: None,
         }
     }
 
@@ -104,6 +106,7 @@ impl ProcessRuntime {
         self.started_at_ms = Some(now_ms);
         self.identity = None;
         self.liveness_failures = 0;
+        self.cancel_restart();
     }
 
     pub const fn pass_liveness(&mut self) {
@@ -163,6 +166,7 @@ impl ProcessRuntime {
     pub const fn cancel_restart(&mut self) {
         self.pending_restart = false;
         self.supervised_restart = false;
+        self.restart_due_at_ms = None;
     }
 
     pub const fn arm_schedule(&mut self) {

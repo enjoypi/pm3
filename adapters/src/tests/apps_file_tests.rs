@@ -326,9 +326,9 @@ fn resolve_specs_rejects_an_unknown_sandbox_mode() {
 }
 
 #[test]
-fn resolve_specs_grants_the_cwd_the_logs_dir_and_the_tmp_dir_by_default() {
+fn resolve_specs_grants_the_cwd_and_the_tmp_dir_but_not_the_logs_dir_by_default() {
     let spec = resolve_one(&defaults(), &minimal_entry());
-    assert_eq!(spec.sandbox.derived_roots, vec![CWD, LOGS_DIR, TMP_DIR]);
+    assert_eq!(spec.sandbox.derived_roots, vec![CWD, TMP_DIR]);
 }
 
 #[test]
@@ -344,11 +344,11 @@ fn resolve_specs_keeps_pm3_derived_roots_out_of_the_declared_ones() {
 #[test]
 fn resolve_specs_drops_a_duplicate_default_writable_root() {
     let entry = AppEntry {
-        cwd: Some(LOGS_DIR.to_string()),
+        cwd: Some(TMP_DIR.to_string()),
         ..minimal_entry()
     };
     let spec = resolve_one(&defaults(), &entry);
-    assert_eq!(spec.sandbox.derived_roots, vec![LOGS_DIR, TMP_DIR]);
+    assert_eq!(spec.sandbox.derived_roots, vec![TMP_DIR]);
 }
 
 #[test]
@@ -361,7 +361,7 @@ fn resolve_specs_skips_a_missing_tmp_dir() {
         ..defaults()
     };
     let spec = resolve_one(&defaults, &minimal_entry());
-    assert_eq!(spec.sandbox.derived_roots, vec![CWD, LOGS_DIR]);
+    assert_eq!(spec.sandbox.derived_roots, vec![CWD]);
 }
 
 #[test]
@@ -374,7 +374,7 @@ fn resolve_specs_skips_a_blank_tmp_dir() {
         ..defaults()
     };
     let spec = resolve_one(&defaults, &minimal_entry());
-    assert_eq!(spec.sandbox.derived_roots, vec![CWD, LOGS_DIR]);
+    assert_eq!(spec.sandbox.derived_roots, vec![CWD]);
 }
 
 #[test]
@@ -389,7 +389,7 @@ fn resolve_specs_skips_a_tmp_dir_that_would_hand_over_a_hidden_root() {
     let spec = resolve_one(&defaults, &minimal_entry());
     assert_eq!(
         spec.sandbox.derived_roots,
-        vec![CWD, LOGS_DIR],
+        vec![CWD],
         "granting the ancestor of pm3.home would hand the service the dump and every credential"
     );
 }

@@ -26,9 +26,9 @@ pub use usecases::{
     DumpStore, EnvOrigin, ExitOutcome, FingerprintError, Fingerprinter, LaunchError, LaunchSpec,
     LaunchedProcess, Liveness, LogRotateError, LogRotator, LogStream, Ports, Priority,
     ProcessLauncher, ProcessProbe, ProcessRecord, ProcessRuntime, ProcessStatus, ProcessView,
-    ReadScope, Readiness, ReadyProbe, ReadyProber, ResourceSample, RotatedLog, SandboxError,
-    SandboxMode, SandboxPolicy, Scheduler, SignalError, SignalScope, Signaler, SpecError,
-    StartKind, StartOutcome, StartSettlement, SupervisionEffect, SupervisionOutcome,
+    ReadScope, Readiness, ReadyProbe, ReadyProber, ResolvedSpecs, ResourceSample, RotatedLog,
+    SandboxError, SandboxMode, SandboxPolicy, Scheduler, SignalError, Signaler, SpecError,
+    SpecResolver, StartKind, StartOutcome, StartSettlement, SupervisionEffect, SupervisionOutcome,
     SupervisionReply, SupervisionRequest, Supervisor, WrappedCommand, compare_handover,
     describe_handover, log_path, settle_start, validate_app_name,
 };
@@ -63,8 +63,8 @@ pub use self::{
     },
     persistence::{YamlDumpStore, dump_snapshot},
     presenter::{
-        DAEMON_NOT_RUNNING, Listing, render_daemon_gone, render_daemon_stopped, render_json_list,
-        render_json_one, render_table,
+        DAEMON_NOT_RUNNING, Listing, render_daemon_gone, render_daemon_stopped, render_describe,
+        render_json_list, render_json_one, render_table,
     },
     private_file::{
         OWNER_ONLY_DIR, OWNER_ONLY_FILE, SWEEP_PROOF_FILE, append_private_blocking, write_private,

@@ -1,6 +1,4 @@
 #![cfg(windows)]
-use usecases::SignalScope;
-
 use super::*;
 use crate::{config::STOP_SIGNAL_TERM, platform::SleepingTree};
 
@@ -9,14 +7,14 @@ const TASKKILL: &str = "taskkill";
 const MISSING_PID: u32 = 2_147_483_647;
 
 fn signaler() -> KillSignaler {
-    KillSignaler::with_stop_signal(STOP_SIGNAL_TERM.to_string(), TIMEOUT_MS, TASKKILL)
+    KillSignaler::with_stop_signal(STOP_SIGNAL_TERM.to_string(), TIMEOUT_MS, "kill", TASKKILL)
 }
 
 #[tokio::test]
 async fn terminating_ends_the_whole_tree() {
     let mut tree = SleepingTree::spawn();
     signaler()
-        .terminate(tree.pid(), SignalScope::ProcessGroup)
+        .terminate(tree.pid())
         .await
         .expect("taskkill should end the tree");
     let status = tree.0.wait().await.expect("reap");
@@ -27,7 +25,7 @@ async fn terminating_ends_the_whole_tree() {
 async fn force_killing_ends_the_whole_tree() {
     let mut tree = SleepingTree::spawn();
     signaler()
-        .force_kill(tree.pid(), SignalScope::SinglePid)
+        .force_kill(tree.pid())
         .await
         .expect("taskkill should end the tree");
     let status = tree.0.wait().await.expect("reap");
@@ -38,7 +36,7 @@ async fn force_killing_ends_the_whole_tree() {
 async fn the_configured_stop_signal_is_delivered_by_name() {
     let mut tree = SleepingTree::spawn();
     signaler()
-        .deliver(STOP_SIGNAL_TERM, tree.pid(), SignalScope::SinglePid)
+        .deliver(STOP_SIGNAL_TERM, tree.pid())
         .await
         .expect("the stop signal ends the tree");
     tree.0.wait().await.expect("reap");
@@ -49,7 +47,7 @@ async fn a_signal_windows_cannot_express_is_refused_instead_of_killing() {
     let mut tree = SleepingTree::spawn();
     let pid = tree.pid();
     let err = signaler()
-        .deliver("USR1", pid, SignalScope::SinglePid)
+        .deliver("USR1", pid)
         .await
         .unwrap_err()
         .to_string();
@@ -63,11 +61,7 @@ async fn a_signal_windows_cannot_express_is_refused_instead_of_killing() {
 #[tokio::test]
 async fn a_pid_outside_the_safe_range_is_refused() {
     for pid in [0, 1, u32::MAX] {
-        let err = signaler()
-            .terminate(pid, SignalScope::SinglePid)
-            .await
-            .unwrap_err()
-            .to_string();
+        let err = signaler().terminate(pid).await.unwrap_err().to_string();
         assert!(err.contains(UNSAFE_PID_REASON), "pid {pid} got: {err}");
     }
 }
@@ -77,10 +71,11 @@ async fn a_missing_taskkill_is_reported() {
     let signaler = KillSignaler::with_stop_signal(
         STOP_SIGNAL_TERM.to_string(),
         TIMEOUT_MS,
+        "kill",
         r"C:\nonexistent\taskkill.exe",
     );
     let err = signaler
-        .terminate(MISSING_PID, SignalScope::SinglePid)
+        .terminate(MISSING_PID)
         .await
         .unwrap_err()
         .to_string();
@@ -90,7 +85,7 @@ async fn a_missing_taskkill_is_reported() {
 #[tokio::test]
 async fn taskkill_refusing_an_unknown_pid_is_reported() {
     let err = signaler()
-        .terminate(MISSING_PID, SignalScope::SinglePid)
+        .terminate(MISSING_PID)
         .await
         .unwrap_err()
         .to_string();
@@ -112,10 +107,11 @@ async fn a_taskkill_that_never_answers_is_given_up_on() {
     let signaler = KillSignaler::with_stop_signal(
         STOP_SIGNAL_TERM.to_string(),
         50,
+        "kill",
         &stalling.to_string_lossy(),
     );
     let err = signaler
-        .terminate(MISSING_PID, SignalScope::SinglePid)
+        .terminate(MISSING_PID)
         .await
         .unwrap_err()
         .to_string();

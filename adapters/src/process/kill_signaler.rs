@@ -1,11 +1,8 @@
 use tokio::process::Command;
-use usecases::{SignalError, SignalScope, Signaler};
+use usecases::{SignalError, Signaler};
 
 use super::timed::{CommandOutcome, capture_timed};
 use crate::exit_status::{describe_refusal, exit_code_of};
-
-#[cfg(unix)]
-pub const KILL_PROGRAM: &str = "/bin/kill";
 
 const FORCE_SIGNAL: &str = "KILL";
 #[cfg(unix)]
@@ -32,8 +29,17 @@ impl KillSignaler {
     }
 
     #[must_use]
-    pub fn with_stop_signal(stop_signal: String, timeout_ms: u64, taskkill_path: &str) -> Self {
-        Self::new(kill_program(taskkill_path), stop_signal, timeout_ms)
+    pub fn with_stop_signal(
+        stop_signal: String,
+        timeout_ms: u64,
+        kill_path: &str,
+        taskkill_path: &str,
+    ) -> Self {
+        Self::new(
+            kill_program(kill_path, taskkill_path),
+            stop_signal,
+            timeout_ms,
+        )
     }
 
     async fn signal(&self, signal: &str, target: &str, pid: u32) -> Result<(), SignalError> {
@@ -104,16 +110,16 @@ impl KillSignaler {
 }
 
 impl Signaler for KillSignaler {
-    async fn terminate(&self, pid: u32, scope: SignalScope) -> Result<(), SignalError> {
+    async fn terminate(&self, pid: u32) -> Result<(), SignalError> {
         let signal = self.stop_signal.clone();
-        self.deliver(&signal, pid, scope).await
+        self.deliver(&signal, pid).await
     }
 
-    async fn force_kill(&self, pid: u32, scope: SignalScope) -> Result<(), SignalError> {
-        self.deliver(FORCE_SIGNAL, pid, scope).await
+    async fn force_kill(&self, pid: u32) -> Result<(), SignalError> {
+        self.deliver(FORCE_SIGNAL, pid).await
     }
 
-    async fn deliver(&self, signal: &str, pid: u32, scope: SignalScope) -> Result<(), SignalError> {
+    async fn deliver(&self, signal: &str, pid: u32) -> Result<(), SignalError> {
         if !is_signalable(pid) {
             return Err(SignalError::Delivery {
                 pid,
@@ -121,11 +127,9 @@ impl Signaler for KillSignaler {
             });
         }
         #[cfg(unix)]
-        if scope.reaches_the_group() && self.signal(signal, &group_target(pid), pid).await.is_ok() {
+        if self.signal(signal, &group_target(pid), pid).await.is_ok() {
             return Ok(());
         }
-        #[cfg(not(unix))]
-        let _ = scope;
         #[cfg(windows)]
         self.ends_the_tree(signal, pid)?;
         self.signal(signal, &pid.to_string(), pid).await
@@ -152,12 +156,12 @@ fn signal_arguments(_signal: &str, _target: &str, pid: u32) -> Vec<String> {
 }
 
 #[cfg(unix)]
-fn kill_program(_taskkill_path: &str) -> String {
-    KILL_PROGRAM.to_string()
+fn kill_program(kill_path: &str, _taskkill_path: &str) -> String {
+    kill_path.to_string()
 }
 
 #[cfg(windows)]
-fn kill_program(taskkill_path: &str) -> String {
+fn kill_program(_kill_path: &str, taskkill_path: &str) -> String {
     taskkill_path.to_string()
 }
 

@@ -1,8 +1,5 @@
 use super::*;
-use crate::{
-    presenter::table::EMPTY_NOTICE,
-    process_views::{RUNNING_PID, idle_view, running_view},
-};
+use crate::process_views::{RUNNING_PID, idle_view, running_view};
 
 fn started(name: &str, kind: StartKind) -> StartOutcome {
     StartOutcome {
@@ -66,29 +63,15 @@ fn a_start_reply_renders_the_start_summary() {
 }
 
 #[test]
-fn a_list_reply_renders_the_table() {
+fn a_list_reply_leaves_the_rendering_to_the_caller_time_zone() {
     let reply = SupervisionReply::Listed(vec![running_view(0, "web")]);
-    assert_eq!(
-        render_reply(&reply),
-        render_table(
-            &[crate::http::ProcessViewDto::from(&running_view(0, "web"))],
-            crate::presenter::Listing::Compact
-        )
-    );
+    assert_eq!(render_reply(&reply), "");
 }
 
 #[test]
-fn an_empty_list_reply_renders_the_empty_notice() {
-    assert_eq!(
-        render_reply(&SupervisionReply::Listed(Vec::new())),
-        EMPTY_NOTICE
-    );
-}
-
-#[test]
-fn a_describe_reply_renders_the_details() {
+fn a_describe_reply_leaves_the_rendering_to_the_caller_time_zone() {
     let reply = SupervisionReply::Described(idle_view(0, "web"));
-    assert_eq!(render_reply(&reply), render_describe(&idle_view(0, "web")));
+    assert_eq!(render_reply(&reply), "");
 }
 
 #[test]

@@ -11,6 +11,7 @@ async fn two_app_supervisor(ports: &FakePorts) -> Supervisor {
         &mut supervisor.table,
         &[spec("web"), spec("api")],
         LOGS_DIR,
+        &[],
         ports,
     )
     .await;
@@ -222,6 +223,7 @@ async fn dependency_order_names_records_in_a_deletable_order() {
         &mut supervisor.table,
         &[spec_with_deps("web", &["api"]), spec("api")],
         LOGS_DIR,
+        &[],
         &ports,
     )
     .await;

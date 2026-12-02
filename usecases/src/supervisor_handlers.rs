@@ -4,7 +4,7 @@ use crate::{
     Ports, UsecaseError,
     delete::{delete_app, delete_one},
     ports::SpecResolver,
-    query::{identity_token_of, owner_of_pid, unswept_pids},
+    query::{blocked_names, identity_token_of, owner_of_pid, unswept_pids},
     reset::reset_app,
     restart::restart_app,
     selector::AppSelector,
@@ -33,23 +33,18 @@ impl Supervisor {
         for name in services {
             specs.push(resolver.prepare(name).await?);
         }
+        let blocked = blocked_names(&self.table, &self.waiters);
         let StartReport {
             outcomes,
             failure,
             unsaved,
             pending,
-        } = start_apps(&mut self.table, &specs, &self.logs_dir, ports).await;
+        } = start_apps(&mut self.table, &specs, &self.logs_dir, &blocked, ports).await;
         self.watch_all(&outcomes, effects);
-        for deferred in pending {
-            for dependency in &deferred.waiting_on {
-                self.waiters
-                    .entry(dependency.clone())
-                    .or_default()
-                    .push(deferred.name.clone());
-            }
-        }
+        self.register_waiters(pending);
         for outcome in &outcomes {
             self.cancel_restart(&outcome.name, effects);
+            self.forgive_ready(&outcome.name);
             if outcome.kind != StartKind::Deferred {
                 self.arm_timer(&outcome.name, ports, effects);
             }
@@ -114,6 +109,7 @@ impl Supervisor {
         let outcome = restart_app(&mut self.table, selector, &self.logs_dir, ports).await?;
         let name = self.dispatch_restart(outcome, effects);
         self.cancel_restart(&name, effects);
+        self.forgive_ready(&name);
         self.arm_timer(&name, ports, effects);
         Ok(SupervisionReply::Restarted { name })
     }
@@ -146,6 +142,7 @@ impl Supervisor {
                 Ok(outcome) => {
                     let restarted = self.dispatch_restart(outcome, effects);
                     self.cancel_restart(&restarted, effects);
+                    self.forgive_ready(&restarted);
                     self.arm_timer(&restarted, ports, effects);
                     names.push(restarted);
                 }
@@ -330,3 +327,6 @@ fn log_unordered_delete(error: &UsecaseError) {
 #[cfg(test)]
 #[path = "tests/supervisor_batch_tests.rs"]
 mod batch_tests;
+#[cfg(test)]
+#[path = "tests/supervisor_deferred_tests.rs"]
+mod deferred_tests;

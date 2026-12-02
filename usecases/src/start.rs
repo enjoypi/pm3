@@ -9,7 +9,7 @@ use crate::{
 };
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-enum StartMode {
+pub enum StartMode {
     Register,
     Fire,
 }
@@ -35,6 +35,7 @@ pub struct StartOutcome {
 pub struct DeferredStart {
     pub name: String,
     pub waiting_on: Vec<String>,
+    pub mode: StartMode,
 }
 
 #[derive(Debug, Default)]
@@ -67,6 +68,7 @@ pub async fn start_apps(
     table: &mut ProcessTable,
     specs: &[AppSpec],
     logs_dir: &str,
+    blocked: &[String],
     ports: &impl Ports,
 ) -> StartReport {
     let order = match accepted_order(table, specs) {
@@ -90,7 +92,7 @@ pub async fn start_apps(
         unsaved: None,
         pending: Vec::new(),
     };
-    let mut waiting: HashSet<String> = HashSet::new();
+    let mut waiting: HashSet<String> = blocked.iter().cloned().collect();
     let by_name: std::collections::HashMap<&str, &AppSpec> = specs
         .iter()
         .map(|spec| (spec.name.as_str(), spec))
@@ -125,7 +127,7 @@ pub async fn start_apps(
     report
 }
 
-fn waiting_dependencies(spec: &AppSpec, waiting: &HashSet<String>) -> Vec<String> {
+pub(crate) fn waiting_dependencies(spec: &AppSpec, waiting: &HashSet<String>) -> Vec<String> {
     spec.depends_on
         .iter()
         .filter(|dependency| waiting.contains(*dependency))
@@ -154,6 +156,7 @@ fn defer_one(
     report.pending.push(DeferredStart {
         name: name.to_string(),
         waiting_on,
+        mode: StartMode::Register,
     });
     waiting.insert(name.to_string());
 }
@@ -241,13 +244,14 @@ pub(crate) async fn start_one(
     launch(table, name, logs_dir, ports, StartMode::Fire).await
 }
 
-pub(crate) async fn register_one(
+pub(crate) async fn launch_deferred(
     table: &mut ProcessTable,
     name: &str,
     logs_dir: &str,
+    mode: StartMode,
     ports: &impl Ports,
 ) -> Result<StartOutcome> {
-    launch(table, name, logs_dir, ports, StartMode::Register).await
+    launch(table, name, logs_dir, ports, mode).await
 }
 
 async fn launch(

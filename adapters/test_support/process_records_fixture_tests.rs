@@ -87,6 +87,7 @@ pub fn sample_runtime(name: &str) -> ProcessRuntime {
         supervised_restart: false,
         liveness_failures: 0,
         schedule_armed: true,
+        restart_due_at_ms: None,
     }
 }
 

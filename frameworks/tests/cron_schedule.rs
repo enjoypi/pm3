@@ -152,3 +152,34 @@ fn a_due_schedule_fires_the_task_and_arms_the_next_cycle() {
 
     shutdown_daemon(&home);
 }
+
+#[cfg(unix)]
+fn described_in_zone(home: &Home, zone: &str, label: &str) -> String {
+    let described = common::captured(
+        std::process::Command::new(PM3)
+            .env("TZ", zone)
+            .arg("--config")
+            .arg(&home.config)
+            .args(["describe", TASK]),
+    );
+    stdout_of(&described)
+        .lines()
+        .find_map(|line| line.strip_prefix(label))
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
+
+#[cfg(unix)]
+#[test]
+fn every_caller_reads_the_next_fire_in_its_own_time_zone() {
+    let home = home();
+    let started = start_task(&home, "* * * * *", &[]);
+    assert!(started.status.success(), "{}", stderr_of(&started));
+
+    let east = described_in_zone(&home, "XST-5", "next fire");
+    let west = described_in_zone(&home, "YST+3", "next fire");
+    assert!(east.ends_with("UTC+05:00"), "got: {east}");
+    assert!(west.ends_with("UTC-03:00"), "got: {west}");
+    shutdown_daemon(&home);
+}

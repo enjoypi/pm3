@@ -50,6 +50,7 @@ pub async fn settle_failed_probe(
         .find_by_name_mut(name)
         .expect("internal error: the exit guard checked the record");
     record.runtime.mark_exited(ProcessStatus::Errored);
+    record.runtime.cancel_restart();
     save_table(table, ports).await?;
     Ok(())
 }
@@ -94,7 +95,11 @@ fn classify_exit(
     let record = table
         .find_by_name_mut(name)
         .expect("internal error: the exit guard checked the record");
+    let action = decide_exit(record, outcome, now_ms);
+    remember_due(record, action, now_ms)
+}
 
+fn decide_exit(record: &mut ProcessRecord, outcome: ExitOutcome, now_ms: u64) -> ExitAction {
     if let Some(settled) = settle_without_the_breaker(record, outcome) {
         record.runtime.mark_exited(ProcessStatus::Stopped);
         return settled;
@@ -105,6 +110,40 @@ fn classify_exit(
         record.runtime.elapsed_since_launch_ms(now_ms),
         record.runtime.unstable_restarts,
     );
+    apply_decision(
+        record,
+        decision,
+        settled_status(outcome),
+        outcome != ExitOutcome::Code(0),
+    )
+}
+
+pub fn classify_launch_failure(table: &mut ProcessTable, name: &str, now_ms: u64) -> ExitAction {
+    let record = table
+        .find_by_name_mut(name)
+        .expect("internal error: only a service the table holds can fail to launch");
+    let decision = decide_restart(
+        record.spec.restart_policy(),
+        Some(0),
+        record.runtime.unstable_restarts,
+    );
+    let action = apply_decision(record, decision, ProcessStatus::Errored, true);
+    remember_due(record, action, now_ms)
+}
+
+const fn remember_due(record: &mut ProcessRecord, action: ExitAction, now_ms: u64) -> ExitAction {
+    if let ExitAction::RestartAfter { delay_ms } = action {
+        record.runtime.restart_due_at_ms = Some(now_ms.saturating_add(delay_ms));
+    }
+    action
+}
+
+fn apply_decision(
+    record: &mut ProcessRecord,
+    decision: RestartDecision,
+    status: ProcessStatus,
+    alarming: bool,
+) -> ExitAction {
     match decision {
         RestartDecision::Restart {
             delay_ms,
@@ -115,13 +154,9 @@ fn classify_exit(
             ExitAction::RestartAfter { delay_ms }
         }
         RestartDecision::GiveUp { unstable_restarts } => {
-            let status = settled_status(outcome);
             record.runtime.mark_exited(status);
             record.runtime.unstable_restarts = unstable_restarts;
-            ExitAction::Settled {
-                status,
-                alarming: outcome != ExitOutcome::Code(0),
-            }
+            ExitAction::Settled { status, alarming }
         }
     }
 }

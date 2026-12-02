@@ -19,7 +19,7 @@ pub use self::{
     probe::{Liveness, ProcessProbe, ResourceSample},
     ready::{Readiness, ReadyProber},
     scheduler::Scheduler,
-    signaler::{SignalError, SignalScope, Signaler},
+    signaler::{SignalError, Signaler},
     specs::{SpecResolveError, SpecResolver},
     wrapper::{CommandWrapper, SandboxError, WrappedCommand},
 };

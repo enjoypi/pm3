@@ -126,6 +126,7 @@ async fn write_atomically(path: &Path, contents: &str) -> Result<(), DumpError> 
         .map_err(|e| write_error(&staged, &e.to_string()))?;
     fs::rename(&staged, path)
         .await
+        .and_then(|()| crate::fs_util::sync_parent(path))
         .map_err(|e| write_error(path, &e.to_string()))
 }
 

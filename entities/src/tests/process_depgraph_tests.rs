@@ -135,7 +135,10 @@ fn cycle_alongside_acyclic_component_is_still_rejected() {
     let DependencyError::Cycle { involved } = err else {
         panic!("expected a cycle error, got: {err}");
     };
-    assert!(!involved.contains(&"ok".to_string()), "got: {involved:?}");
+    assert!(
+        !involved.iter().any(|item| item == "ok"),
+        "got: {involved:?}"
+    );
 }
 
 #[test]

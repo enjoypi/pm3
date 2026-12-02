@@ -14,5 +14,5 @@ pub use self::{
         APPS_PATH, HEALTH_PATH, REQUEST_ID_HEADER, RESET_ACTION, RESTART_ACTION,
         SERVICES_STOP_ALL_PATH, SIGNAL_ACTION, STOP_ACTION, router,
     },
-    view_dto::ProcessViewDto,
+    view_dto::{EnvDisplayDto, ProcessViewDto},
 };

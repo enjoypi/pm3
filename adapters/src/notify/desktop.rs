@@ -1,5 +1,3 @@
-use std::process::Stdio;
-
 use tokio::process::Command;
 use usecases::Alert;
 
@@ -89,10 +87,7 @@ impl DesktopNotifier {
             return;
         };
         let mut command = Command::new(resolved);
-        command
-            .args(backend.argv(title, body))
-            .stdin(Stdio::null())
-            .kill_on_drop(true);
+        command.args(backend.argv(title, body));
         let timed = capture_timed(command, self.timeout_ms).await;
         let reason = match timed.outcome {
             CommandOutcome::Finished(output) => {

@@ -35,6 +35,7 @@ async fn a_broken_dependency_graph_still_stops_every_service() {
         &mut table,
         &[spec("api"), spec_with_deps("web", &["api"])],
         LOGS_DIR,
+        &[],
         &ports,
     )
     .await;
@@ -162,7 +163,7 @@ async fn stopping_everything_walks_dependents_before_dependencies() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
     let specs = [spec_with_deps("web", &["api"]), spec("api")];
-    start_apps(&mut table, &specs, LOGS_DIR, &ports).await;
+    start_apps(&mut table, &specs, LOGS_DIR, &[], &ports).await;
     let stopped = stop_all_apps(&mut table, &ports).await;
     assert_eq!(
         stopped_names(&stopped),
@@ -175,7 +176,7 @@ async fn stopping_everything_persists_the_table_once() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
     let specs = [spec_with_deps("web", &["api"]), spec("api")];
-    start_apps(&mut table, &specs, LOGS_DIR, &ports).await;
+    start_apps(&mut table, &specs, LOGS_DIR, &[], &ports).await;
     let saves_after_start = ports.save_count();
     stop_all_apps(&mut table, &ports).await;
     assert_eq!(ports.save_count(), saves_after_start + 1);
@@ -195,7 +196,7 @@ async fn stopping_everything_keeps_going_when_one_signal_is_refused() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
     let specs = [spec_with_deps("web", &["api"]), spec("api")];
-    start_apps(&mut table, &specs, LOGS_DIR, &ports).await;
+    start_apps(&mut table, &specs, LOGS_DIR, &[], &ports).await;
     ports.fail_signal_for(100);
     let stopped = stop_all_apps(&mut table, &ports).await;
     assert_eq!(stopped_names(&stopped), vec!["web".to_string()]);

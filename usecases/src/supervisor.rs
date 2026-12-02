@@ -3,18 +3,17 @@ use std::collections::{HashMap, HashSet};
 use entities::ProcessStatus;
 
 use crate::{
-    Ports, SignalScope,
+    Ports,
     alert::{AlertKind, AlertLatch},
     fingerprint::pid_was_recycled,
     ports::{ExitOutcome, SpecResolver},
     query::{
-        armed_schedule_names, breached_memory, describe_app, hand_to_the_breaker,
-        identity_token_of, list_apps, memory_watch_list, owner_of_pid, running_pids, schedule_of,
+        breached_memory, describe_app, hand_to_the_breaker, identity_token_of, list_apps,
+        memory_watch_list, owner_of_pid, ready_failed_wins, running_pids, schedule_of,
         unswept_pids,
     },
     record::ProcessView,
-    restart::{RestartOutcome, restart_app},
-    resurrect::resurrect,
+    restart::RestartOutcome,
     selector::AppSelector,
     start::StartOutcome,
     stop::{StopOutcome, persist_for_handover},
@@ -39,6 +38,7 @@ pub struct Supervisor {
     pub(crate) ready_poll_interval_ms: u64,
     pub(crate) waiters: HashMap<String, Vec<String>>,
     pub(crate) ready_failed: HashSet<String>,
+    pub(crate) fire_on_release: HashSet<String>,
     pub(crate) alerts: AlertLatch,
 }
 
@@ -60,6 +60,7 @@ impl Supervisor {
             ready_poll_interval_ms,
             waiters: HashMap::new(),
             ready_failed: HashSet::new(),
+            fire_on_release: HashSet::new(),
             alerts: AlertLatch::new(notify_cooldown_ms),
         }
     }
@@ -79,22 +80,6 @@ impl Supervisor {
             let (name, token) = owner_of_pid(&self.table, pid);
             self.sweep_pid(&name, pid, token.as_deref(), ports).await;
         }
-    }
-
-    pub async fn resurrect_saved(
-        &mut self,
-        ports: &impl Ports,
-    ) -> crate::Result<Vec<SupervisionEffect>> {
-        let mut effects = Vec::new();
-        match resurrect(&mut self.table, &self.logs_dir, self.kill_timeout_ms, ports).await {
-            Ok(outcomes) => self.watch_all(&outcomes, &mut effects),
-            Err(error) if error.blocks_takeover() => return Err(error),
-            Err(error) => log_failure("resurrect", "-", &error),
-        }
-        for name in armed_schedule_names(&self.table) {
-            self.arm_timer(&name, ports, &mut effects);
-        }
-        Ok(effects)
     }
 
     pub async fn handle(
@@ -166,7 +151,7 @@ impl Supervisor {
             log_exit_after_delete(name);
             return effects;
         }
-        if self.ready_failed.remove(name) {
+        if self.take_ready_failure(name) {
             match settle_failed_probe(&mut self.table, name, ports).await {
                 Ok(()) => log_settled(name, ProcessStatus::Errored, outcome),
                 Err(error) => log_failure("exit", name, &error),
@@ -185,6 +170,10 @@ impl Supervisor {
             }
         }
         effects
+    }
+
+    fn take_ready_failure(&mut self, name: &str) -> bool {
+        self.ready_failed.remove(name) && ready_failed_wins(&self.table, name)
     }
 
     pub fn queue_restart(&mut self, name: &str, delay_ms: u64) -> SupervisionEffect {
@@ -214,6 +203,7 @@ impl Supervisor {
         if !self.timers.fire_is_due(name, fire_at_ms) {
             return Vec::new();
         }
+        self.timers.record_fire(name, fire_at_ms);
         let mut effects = Vec::new();
         self.restart_now(name, ports, &mut effects).await;
         effects
@@ -294,7 +284,7 @@ impl Supervisor {
             log_spared_force_kill(name, pid);
             return;
         }
-        if let Err(error) = ports.force_kill(pid, SignalScope::ProcessGroup).await {
+        if let Err(error) = ports.force_kill(pid).await {
             log_stuck_force_kill(name, pid, &error.to_string());
         }
     }
@@ -306,36 +296,6 @@ impl Supervisor {
             Err(error) => log_failure("shutdown", "-", &error),
         }
         effects
-    }
-
-    pub(crate) async fn restart_now(
-        &mut self,
-        name: &str,
-        ports: &impl Ports,
-        effects: &mut Vec<SupervisionEffect>,
-    ) {
-        self.cancel_restart(name, effects);
-        let attempt = restart_app(
-            &mut self.table,
-            &AppSelector::Name(name.to_string()),
-            &self.logs_dir,
-            ports,
-        )
-        .await;
-        match attempt {
-            Ok(outcome) => {
-                let restarted = self.dispatch_restart(outcome, effects);
-                self.arm_timer(&restarted, ports, effects);
-            }
-            Err(error) => {
-                log_failure("restart", name, &error);
-                effects.extend(
-                    self.alerts
-                        .fire(name, AlertKind::LaunchFailed, ports.now_ms()),
-                );
-                self.arm_timer(name, ports, effects);
-            }
-        }
     }
 
     pub(crate) fn dispatch_restart(
@@ -395,8 +355,8 @@ impl Supervisor {
         let Some(cron) = schedule_of(&self.table, name) else {
             return;
         };
-        let now_ms = ports.now_ms();
-        let Some(fire_at_ms) = ports.next_fire_ms(name, &cron, now_ms) else {
+        let after_ms = self.timers.arm_floor(name, ports.now_ms());
+        let Some(fire_at_ms) = ports.next_fire_ms(name, &cron, after_ms) else {
             log_unschedulable(name, &cron);
             return;
         };
@@ -405,7 +365,6 @@ impl Supervisor {
         effects.push(SupervisionEffect::ArmTimer {
             name: name.to_string(),
             fire_at_ms,
-            delay_ms: fire_at_ms.saturating_sub(now_ms),
         });
     }
 

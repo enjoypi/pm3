@@ -41,17 +41,27 @@ pub async fn read_tail(
     count: usize,
     max_bytes: u64,
 ) -> Result<Vec<String>, LogReadError> {
-    let (mut file, mut start) = open_at_end(path)
+    let (mut file, end) = open_at_end(path)
         .await
         .map_err(|e| read_error(path, &e.to_string()))?;
+    tail_before(&mut file, end, count, max_bytes)
+        .await
+        .map_err(|e| read_error(path, &e.to_string()))
+}
+
+async fn tail_before(
+    file: &mut File,
+    end: u64,
+    count: usize,
+    max_bytes: u64,
+) -> std::io::Result<Vec<String>> {
+    let mut start = end;
     let mut buffer = Vec::new();
     while start > 0 && line_breaks(&buffer) <= count && (buffer.len() as u64) < max_bytes {
         let budget = max_bytes.saturating_sub(buffer.len() as u64);
         let step = TAIL_CHUNK_BYTES.min(start).min(budget);
         start -= step;
-        let mut chunk = read_chunk_at(&mut file, start, step)
-            .await
-            .map_err(|e| read_error(path, &e.to_string()))?;
+        let mut chunk = read_chunk_at(file, start, step).await?;
         chunk.append(&mut buffer);
         buffer = chunk;
     }
@@ -112,6 +122,21 @@ impl LogFollower {
             pending: Vec::new(),
             max_pending_bytes,
         }))
+    }
+
+    pub async fn tail(
+        &mut self,
+        count: usize,
+        max_bytes: u64,
+    ) -> Result<Vec<String>, LogReadError> {
+        let lines = tail_before(&mut self.file, self.offset, count, max_bytes)
+            .await
+            .map_err(|e| read_error(&self.path, &e.to_string()))?;
+        self.file
+            .seek(SeekFrom::Start(self.offset))
+            .await
+            .expect("internal error: seeking back inside an open log cannot overflow");
+        Ok(lines)
     }
 
     pub async fn poll_appended(&mut self) -> Result<Vec<String>, LogReadError> {

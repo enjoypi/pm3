@@ -278,8 +278,14 @@ async fn following_multiple_services_merges_their_appends() {
     writer.await.expect("join the writer");
     assert!(outcome.is_ok(), "got: {outcome:?}");
     let seen = collected.taken();
-    assert!(seen.contains(&"api | api-new".to_string()), "got: {seen:?}");
-    assert!(seen.contains(&"web | web-new".to_string()), "got: {seen:?}");
+    assert!(
+        seen.iter().any(|item| item == "api | api-new"),
+        "got: {seen:?}"
+    );
+    assert!(
+        seen.iter().any(|item| item == "web | web-new"),
+        "got: {seen:?}"
+    );
     stop_daemon(fixture).await;
 }
 

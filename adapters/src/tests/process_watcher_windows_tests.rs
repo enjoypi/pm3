@@ -21,7 +21,11 @@ const CADENCE: PollCadence = PollCadence {
 };
 
 fn probe() -> Arc<HostProcessProbe> {
-    Arc::new(HostProcessProbe::with_timeout(PROBE_TIMEOUT_MS, POLL_MS))
+    Arc::new(HostProcessProbe::with_timeout(
+        "ps",
+        PROBE_TIMEOUT_MS,
+        POLL_MS,
+    ))
 }
 
 fn exiting_spec(dir: &tempfile::TempDir) -> LaunchSpec {

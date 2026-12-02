@@ -134,25 +134,6 @@ async fn opening_a_follower_fails_for_an_unreadable_log_in_lenient_mode() {
     stop_daemon(fixture).await;
 }
 
-#[tokio::test]
-async fn follow_targets_propagates_the_open_failure() {
-    let fixture = running_daemon().await;
-    let session = open_session(&fixture.config_path).expect("open the session");
-    let targets = vec![LogTarget {
-        name: "ghost".to_string(),
-        stream: LogStream::Stdout,
-        path: log_path(
-            &fixture.paths.logs_dir.to_string_lossy(),
-            "ghost",
-            LogStream::Stdout,
-        ),
-        prefix: String::new(),
-    }];
-    let outcome = follow_targets(&session, &targets, true, 1, &|_| {}).await;
-    assert!(outcome.is_err(), "a missing log must fail the follow");
-    stop_daemon(fixture).await;
-}
-
 #[cfg(unix)]
 #[tokio::test]
 async fn following_fails_when_the_log_turns_into_a_directory_mid_follow() {

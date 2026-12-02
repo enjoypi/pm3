@@ -2,7 +2,10 @@ use crate::{
     Ports,
     alert::AlertKind,
     persist::save_table,
-    query::{hand_to_the_breaker, liveness_watch_list, record_liveness, settle_stability},
+    ports::Readiness,
+    query::{
+        hand_to_the_breaker, is_online, liveness_watch_list, record_liveness, settle_stability,
+    },
     supervision::SupervisionEffect,
     supervisor::Supervisor,
     supervisor_log::{log_failure, log_liveness_failure, log_stability_settled},
@@ -16,35 +19,52 @@ impl Supervisor {
     pub async fn on_liveness_sample(
         &mut self,
         interval_ms: u64,
-        threshold: u32,
         ports: &impl Ports,
     ) -> Vec<SupervisionEffect> {
         let mut effects = vec![SupervisionEffect::ScheduleLivenessSample {
             delay_ms: interval_ms,
         }];
         for watch in liveness_watch_list(&self.table) {
-            let verdict = ports.check_ready(&watch.probe).await;
-            let record = self
-                .table
-                .find_by_name_mut(&watch.name)
-                .expect("internal error: the watch list only names records the table holds");
-            let tripped = record_liveness(record, &verdict, threshold);
-            if tripped {
-                log_liveness_failure(&watch.name, threshold);
-                effects.extend(self.alerts.fire(
-                    &watch.name,
-                    AlertKind::LivenessKilled,
-                    ports.now_ms(),
-                ));
-                self.restart_now(&watch.name, ports, &mut effects).await;
-                hand_to_the_breaker(
-                    self.table
-                        .find_by_name_mut(&watch.name)
-                        .expect("internal error: a restart keeps the record in the table"),
-                );
-            }
+            effects.push(SupervisionEffect::ProbeLiveness {
+                generation: self.timers.current_generation(&watch.name),
+                name: watch.name,
+                probe: watch.probe,
+            });
         }
         self.settle_the_stable(ports).await;
+        effects
+    }
+
+    pub async fn on_liveness_checked(
+        &mut self,
+        name: &str,
+        generation: u64,
+        verdict: &Readiness,
+        threshold: u32,
+        ports: &impl Ports,
+    ) -> Vec<SupervisionEffect> {
+        let mut effects = Vec::new();
+        if !self.timers.is_current(name, generation) || !is_online(&self.table, name) {
+            return effects;
+        }
+        let record = self
+            .table
+            .find_by_name_mut(name)
+            .expect("internal error: the online guard checked the record");
+        if !record_liveness(record, verdict, threshold) {
+            return effects;
+        }
+        log_liveness_failure(name, threshold);
+        effects.extend(
+            self.alerts
+                .fire(name, AlertKind::LivenessKilled, ports.now_ms()),
+        );
+        self.restart_now(name, ports, &mut effects).await;
+        hand_to_the_breaker(
+            self.table
+                .find_by_name_mut(name)
+                .expect("internal error: a restart keeps the record in the table"),
+        );
         effects
     }
 

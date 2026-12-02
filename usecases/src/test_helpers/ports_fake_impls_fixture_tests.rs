@@ -26,16 +26,16 @@ impl ProcessLauncher for FakePorts {
     reason = "桩实现直接返回既有值，无 await；改 impl Future + ready 会让测试夹具难读"
 )]
 impl Signaler for FakePorts {
-    async fn terminate(&self, pid: u32, scope: SignalScope) -> Result<(), SignalError> {
-        self.record_signal(pid, scope)
+    async fn terminate(&self, pid: u32) -> Result<(), SignalError> {
+        self.record_signal(pid)
     }
 
-    async fn force_kill(&self, pid: u32, scope: SignalScope) -> Result<(), SignalError> {
-        self.record_force_kill(pid, scope)
+    async fn force_kill(&self, pid: u32) -> Result<(), SignalError> {
+        self.record_force_kill(pid)
     }
 
-    async fn deliver(&self, signal: &str, pid: u32, scope: SignalScope) -> Result<(), SignalError> {
-        self.record_deliver(signal, pid, scope)
+    async fn deliver(&self, signal: &str, pid: u32) -> Result<(), SignalError> {
+        self.record_deliver(signal, pid)
     }
 }
 

@@ -202,6 +202,29 @@ fn every_field_is_length_prefixed() {
 }
 
 #[test]
+fn a_pid_answering_its_recorded_token_is_confirmed() {
+    let observed = Liveness::Alive("Mon Jan  1 00:00:00".to_string());
+    assert!(identity_confirmed(&observed, Some("Mon Jan  1 00:00:00")));
+}
+
+#[test]
+fn a_pid_answering_another_token_is_not_confirmed() {
+    let observed = Liveness::Alive("Tue Jan  2 00:00:00".to_string());
+    assert!(!identity_confirmed(&observed, Some("Mon Jan  1 00:00:00")));
+}
+
+#[test]
+fn a_pid_with_no_token_on_record_is_never_confirmed() {
+    let observed = Liveness::Alive("Mon Jan  1 00:00:00".to_string());
+    assert!(!identity_confirmed(&observed, None));
+}
+
+#[test]
+fn a_pid_that_cannot_be_read_is_never_confirmed() {
+    assert!(!identity_confirmed(&Liveness::Unreadable, Some("token")));
+}
+
+#[test]
 fn a_pid_the_kernel_handed_on_no_longer_matches_its_token() {
     let observed = Liveness::Alive("Tue Jan  2 00:00:00".to_string());
     assert!(pid_was_recycled(&observed, Some("Mon Jan  1 00:00:00")));

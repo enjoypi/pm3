@@ -10,7 +10,7 @@ use crate::{
 
 async fn started(ports: &FakePorts) -> ProcessTable {
     let mut table = ProcessTable::new();
-    start_apps(&mut table, &[spec("api")], LOGS_DIR, ports).await;
+    start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], ports).await;
     table
 }
 
@@ -43,7 +43,7 @@ fn failure(report: StartReport) -> UsecaseError {
 async fn starting_one_app_marks_it_online_with_a_pid() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
-    let report = start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    let report = start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
     assert_eq!(report.outcomes.len(), 1);
     assert_eq!(report.outcomes[0].pid, Some(100));
     assert_eq!(report.outcomes[0].kind, StartKind::Spawned);
@@ -58,7 +58,7 @@ async fn dependencies_start_before_their_dependents() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
     let specs = [spec_with_deps("web", &["api"]), spec("api")];
-    start_apps(&mut table, &specs, LOGS_DIR, &ports).await;
+    start_apps(&mut table, &specs, LOGS_DIR, &[], &ports).await;
     assert_eq!(ports.spawned_names(), vec!["api", "web"]);
 }
 
@@ -66,11 +66,12 @@ async fn dependencies_start_before_their_dependents() {
 async fn a_dependency_already_in_the_table_satisfies_an_incremental_start() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
-    start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
     start_apps(
         &mut table,
         &[spec_with_deps("web", &["api"])],
         LOGS_DIR,
+        &[],
         &ports,
     )
     .await;
@@ -85,6 +86,7 @@ async fn a_dependency_missing_everywhere_still_blocks_the_start() {
         &mut table,
         &[spec_with_deps("web", &["ghost"])],
         LOGS_DIR,
+        &[],
         &ports,
     )
     .await;
@@ -102,6 +104,7 @@ async fn an_incremental_start_only_starts_the_apps_it_was_given() {
         &mut table,
         &[spec_with_deps("web", &["api"])],
         LOGS_DIR,
+        &[],
         &ports,
     )
     .await;
@@ -114,7 +117,7 @@ async fn a_dependency_cycle_is_rejected_before_spawning_anything() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
     let specs = [spec_with_deps("a", &["b"]), spec_with_deps("b", &["a"])];
-    let err = failure(start_apps(&mut table, &specs, LOGS_DIR, &ports).await);
+    let err = failure(start_apps(&mut table, &specs, LOGS_DIR, &[], &ports).await);
     assert!(matches!(err, UsecaseError::Dependency(_)), "got: {err}");
     assert_eq!(ports.spawned_names(), Vec::<String>::new());
 }
@@ -127,7 +130,7 @@ async fn an_invalid_spec_is_rejected_before_spawning_anything() {
         script: String::new(),
         ..spec("api")
     };
-    let err = failure(start_apps(&mut table, &[broken], LOGS_DIR, &ports).await);
+    let err = failure(start_apps(&mut table, &[broken], LOGS_DIR, &[], &ports).await);
     assert!(matches!(err, UsecaseError::Spec(_)), "got: {err}");
     assert_eq!(ports.spawned_names(), Vec::<String>::new());
 }
@@ -136,7 +139,7 @@ async fn an_invalid_spec_is_rejected_before_spawning_anything() {
 async fn the_launch_command_is_wrapped_by_the_sandbox() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
-    start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
     let launched = ports.spawned();
     let launch = launched.first().expect("one spawn recorded");
     assert_eq!(launch.program, SANDBOX_PREFIX);
@@ -147,7 +150,7 @@ async fn the_launch_command_is_wrapped_by_the_sandbox() {
 async fn launch_paths_point_at_the_app_log_files() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
-    start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
     let launched = ports.spawned();
     let launch = launched.first().expect("one spawn recorded");
     assert_eq!(launch.stdout_path, "/fake/logs/api-out.log");
@@ -160,7 +163,7 @@ async fn a_sandbox_without_a_backend_blocks_the_start() {
     let ports = FakePorts::new(1000);
     ports.fail_wrap_for("api");
     let mut table = ProcessTable::new();
-    let report = start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    let report = start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
     let err = failure(report);
     assert!(matches!(err, UsecaseError::Sandbox(_)), "got: {err}");
     assert_eq!(ports.spawned_names(), Vec::<String>::new());
@@ -171,7 +174,7 @@ async fn a_spawn_failure_lands_in_the_report() {
     let ports = FakePorts::new(1000);
     ports.fail_spawn_for("api");
     let mut table = ProcessTable::new();
-    let report = start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    let report = start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
     let err = failure(report);
     assert!(matches!(err, UsecaseError::Launch(_)), "got: {err}");
 }
@@ -182,7 +185,7 @@ async fn a_later_failure_keeps_and_persists_only_the_services_that_already_start
     ports.fail_spawn_for("web");
     let mut table = ProcessTable::new();
     let specs = [spec_with_deps("web", &["api"]), spec("api")];
-    let report = start_apps(&mut table, &specs, LOGS_DIR, &ports).await;
+    let report = start_apps(&mut table, &specs, LOGS_DIR, &[], &ports).await;
     assert_eq!(report.outcomes.len(), 1);
     assert_eq!(report.outcomes[0].name, "api");
     assert!(report.failure.is_some());
@@ -202,7 +205,7 @@ async fn a_service_skipped_by_an_early_batch_failure_leaves_no_record() {
     ports.fail_spawn_for("api");
     let mut table = ProcessTable::new();
     let specs = [spec_with_deps("web", &["api"]), spec("api")];
-    start_apps(&mut table, &specs, LOGS_DIR, &ports).await;
+    start_apps(&mut table, &specs, LOGS_DIR, &[], &ports).await;
     assert_eq!(table.records(), []);
     assert_eq!(ports.stored(), []);
 }
@@ -213,7 +216,7 @@ async fn a_preexisting_record_survives_a_failed_relaunch() {
     ports.fail_spawn_for("web");
     let mut table = ProcessTable::new();
     table.upsert(spec("web"), 1000);
-    start_apps(&mut table, &[spec("web")], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[spec("web")], LOGS_DIR, &[], &ports).await;
     assert!(table.find(&AppSelector::Name("web".to_string())).is_some());
 }
 
@@ -221,8 +224,8 @@ async fn a_preexisting_record_survives_a_failed_relaunch() {
 async fn starting_an_already_running_app_is_idempotent() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
-    start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
-    let report = start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
+    let report = start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
     assert_eq!(report.outcomes[0].kind, StartKind::AlreadyRunning);
     assert_eq!(report.outcomes[0].pid, Some(100));
     assert_eq!(ports.spawned_names().len(), 1);
@@ -232,7 +235,7 @@ async fn starting_an_already_running_app_is_idempotent() {
 async fn a_successful_start_persists_the_table() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
-    start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
     assert_eq!(ports.save_count(), 1);
     assert_eq!(ports.stored().len(), 1);
 }
@@ -245,7 +248,7 @@ async fn a_launched_app_receives_its_environment_as_key_value_pairs() {
         env: vec![entities::EnvValue::new("PORT", "8080", EnvScope::App)],
         ..spec("api")
     };
-    start_apps(&mut table, &[with_env], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[with_env], LOGS_DIR, &[], &ports).await;
     let launched = ports.spawned();
     assert_eq!(
         launched[0].env,
@@ -265,7 +268,7 @@ async fn a_self_responsible_app_asks_the_launcher_to_disclaim_it() {
         },
         ..spec("api")
     };
-    start_apps(&mut table, &[disclaimed], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[disclaimed], LOGS_DIR, &[], &ports).await;
     let launched = ports.spawned();
     let launch = launched.first().expect("one spawn recorded");
     assert!(launch.self_responsible);
@@ -280,7 +283,7 @@ async fn an_app_hands_its_priority_to_the_launcher() {
         priority: crate::Priority::Interactive,
         ..spec("api")
     };
-    start_apps(&mut table, &[interactive], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[interactive], LOGS_DIR, &[], &ports).await;
     let launched = ports.spawned();
     let launch = launched.first().expect("one spawn recorded");
     assert_eq!(launch.priority, crate::Priority::Interactive);

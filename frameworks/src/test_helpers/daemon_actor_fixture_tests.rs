@@ -130,7 +130,7 @@ fn written_apps_file(harness: &Harness, name: &str, script: &str, autorestart: b
     write_both(harness, name, &fields)
 }
 
-fn write_both(harness: &Harness, name: &str, fields: &str) -> PathBuf {
+pub fn write_both(harness: &Harness, name: &str, fields: &str) -> PathBuf {
     let service = format!("name: {name}\n{fields}");
     std::fs::write(
         service_file_of(&harness.cfg_dir, name).expect("a safe service name"),
@@ -190,4 +190,12 @@ pub fn workspace_of(harness: &Harness) -> String {
     let workspace = harness.paths.root.join("work");
     std::fs::create_dir_all(&workspace).expect("prepare the workspace");
     workspace.to_string_lossy().into_owned()
+}
+
+impl Daemon {
+    pub async fn handle(&mut self, request: SupervisionRequest) -> SupervisionOutcome {
+        let names = self.supervisor.names_to_resolve(&request);
+        let specs = self.resolver.resolve(names).await;
+        self.handle_resolved(request, &specs).await
+    }
 }

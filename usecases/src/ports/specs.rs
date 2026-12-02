@@ -3,7 +3,7 @@ use std::future::Future;
 use entities::AppSpec;
 use thiserror::Error;
 
-#[derive(Debug, Error)]
+#[derive(Clone, Debug, Error)]
 pub enum SpecResolveError {
     #[error("{reason}")]
     Missing { name: String, reason: String },

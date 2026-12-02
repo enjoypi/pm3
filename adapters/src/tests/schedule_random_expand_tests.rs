@@ -288,3 +288,35 @@ fn a_stepped_weekday_range_never_folds_its_offset_back_to_zero() {
         );
     }
 }
+
+#[test]
+fn a_full_weekday_tilde_draws_sunday_no_more_often_than_any_other_day() {
+    let mut counts = [0_u32; 7];
+    for seed in 0..7000 {
+        let day: usize = weekday_of("0 0 * * ~", seed)
+            .parse()
+            .expect("numeric weekday");
+        counts[day] += 1;
+    }
+    assert!(counts[0] < 1300, "sunday drawn twice as often: {counts:?}");
+}
+
+#[test]
+fn an_explicit_zero_to_seven_weekday_range_draws_sunday_once() {
+    let sundays = (0..7000)
+        .filter(|seed| weekday_of("0 0 * * 0~7", *seed) == "0")
+        .count();
+    assert!(sundays < 1300, "sunday drawn twice as often: {sundays}");
+}
+
+#[test]
+fn a_weekday_range_from_sunday_short_of_seven_keeps_its_ceiling() {
+    let drawn: std::collections::BTreeSet<String> = (0..200)
+        .map(|seed| weekday_of("0 0 * * 0~3", seed))
+        .collect();
+    let expected: std::collections::BTreeSet<String> = ["0", "1", "2", "3"]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(drawn, expected);
+}

@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct TimerState {
     fires: HashMap<String, u64>,
+    last_fires: HashMap<String, u64>,
     restarts: HashSet<String>,
     generations: HashMap<String, u64>,
     next_generation: u64,
@@ -26,6 +27,19 @@ impl TimerState {
 
     pub fn arm(&mut self, name: &str, fire_at_ms: u64) {
         self.fires.insert(name.to_string(), fire_at_ms);
+    }
+
+    pub fn record_fire(&mut self, name: &str, fire_at_ms: u64) {
+        self.last_fires.insert(name.to_string(), fire_at_ms);
+    }
+
+    #[must_use]
+    pub fn arm_floor(&self, name: &str, now_ms: u64) -> u64 {
+        self.last_fires
+            .get(name)
+            .copied()
+            .unwrap_or_default()
+            .max(now_ms)
     }
 
     pub fn disarm(&mut self, name: &str) {

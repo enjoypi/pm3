@@ -7,6 +7,7 @@ pub mod ports;
 pub mod query;
 pub mod record;
 pub mod reset;
+pub mod resolution;
 pub mod restart;
 pub mod resurrect;
 pub mod selector;
@@ -19,6 +20,7 @@ pub mod supervisor;
 mod supervisor_handlers;
 mod supervisor_liveness;
 mod supervisor_ready;
+mod supervisor_recovery;
 pub mod table;
 pub mod timer_state;
 
@@ -43,11 +45,12 @@ pub use self::{
         Clock, CommandWrapper, DumpContents, DumpError, DumpStore, ExitOutcome, FingerprintError,
         Fingerprinter, LaunchError, LaunchSpec, LaunchedProcess, Liveness, LogRotateError,
         LogRotator, ProcessLauncher, ProcessProbe, Readiness, ReadyProber, ResourceSample,
-        RotatedLog, SandboxError, Scheduler, SignalError, SignalScope, Signaler, SpecResolveError,
-        SpecResolver, StrandedProcess, WrappedCommand,
+        RotatedLog, SandboxError, Scheduler, SignalError, Signaler, SpecResolveError, SpecResolver,
+        StrandedProcess, WrappedCommand,
     },
     query::{describe_app, list_apps},
     record::{EnvDisplay, ProcessRecord, ProcessView},
+    resolution::ResolvedSpecs,
     selector::AppSelector,
     signal::signal_app,
     start::{StartKind, StartOutcome, StartReport, StartSettlement, settle_start, start_apps},
@@ -112,13 +115,6 @@ pub enum UsecaseError {
         name: String,
         dependents: Vec<String>,
     },
-}
-
-impl UsecaseError {
-    #[must_use]
-    pub const fn blocks_takeover(&self) -> bool {
-        matches!(self, Self::Dump(DumpError::Unreadable { .. }))
-    }
 }
 
 pub type Result<T> = std::result::Result<T, UsecaseError>;

@@ -14,8 +14,7 @@ const READ_SCOPE_FULL: &str = ReadScope::Full.as_str();
 pub const NETWORK_SUFFIX: &str = "+net";
 pub const LISTEN_SUFFIX: &str = "+listen ";
 
-const PLAIN_ENV: &str = EnvOrigin::Plain.as_str();
-const ENCRYPTED_ENV: &str = EnvOrigin::Encrypted.as_str();
+const SEALED_ORIGIN: &str = EnvOrigin::Sealed.as_str();
 const SEALED_ENV: &str = "encrypted, not opened";
 const SINGLE_VALUE: &str = "value";
 const MANY_VALUES: &str = "values";
@@ -113,11 +112,11 @@ pub fn format_sandbox(mode: &str, network: bool, listen: &[u16]) -> String {
     format!("{mode}{LISTEN_SUFFIX}{}", ports.join(LIST_SEPARATOR))
 }
 
-pub fn format_env_origin(origin: EnvOrigin, declared: usize) -> String {
-    let named = match origin {
-        EnvOrigin::Plain => PLAIN_ENV,
-        EnvOrigin::Encrypted => ENCRYPTED_ENV,
-        EnvOrigin::Sealed => SEALED_ENV,
+pub fn format_env_origin(origin: &str, declared: usize) -> String {
+    let named = if origin == SEALED_ORIGIN {
+        SEALED_ENV
+    } else {
+        origin
     };
     format!("{named} ({declared} {})", counted_noun(declared))
 }

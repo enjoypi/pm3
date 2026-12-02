@@ -11,8 +11,7 @@ use crate::{
         Clock, CommandWrapper, DumpContents, DumpError, DumpStore, FingerprintError, Fingerprinter,
         LaunchError, LaunchSpec, LaunchedProcess, Liveness, LogRotateError, LogRotator,
         ProcessLauncher, ProcessProbe, Readiness, ReadyProber, ResourceSample, RotatedLog,
-        SandboxError, Scheduler, SignalError, SignalScope, Signaler, StrandedProcess,
-        WrappedCommand,
+        SandboxError, Scheduler, SignalError, Signaler, StrandedProcess, WrappedCommand,
     },
     record::ProcessRecord,
 };
@@ -56,7 +55,7 @@ struct FakeState {
     events: Vec<String>,
     slow_wait: bool,
     force_killed: Vec<u32>,
-    signal_scopes: Vec<(u32, SignalScope)>,
+    signaled_pids: Vec<u32>,
     force_failures: Vec<u32>,
     stored: Vec<ProcessRecord>,
     stranded: Vec<StrandedProcess>,
@@ -99,6 +98,10 @@ impl FakePorts {
 
     pub fn fail_spawn_for(&self, app: &str) {
         self.with_state(|state| state.spawn_failures.push(app.to_string()));
+    }
+
+    pub fn heal_spawn_for(&self, app: &str) {
+        self.with_state(|state| state.spawn_failures.retain(|failing| failing != app));
     }
 
     pub fn fail_wrap_for(&self, app: &str) {
@@ -277,8 +280,8 @@ impl FakePorts {
     }
 
     #[must_use]
-    pub fn signal_scopes(&self) -> Vec<(u32, SignalScope)> {
-        self.read(|state| state.signal_scopes.clone())
+    pub fn signaled_pids(&self) -> Vec<u32> {
+        self.read(|state| state.signaled_pids.clone())
     }
 
     #[must_use]
@@ -324,10 +327,10 @@ impl FakePorts {
         Ok(LaunchedProcess { pid })
     }
 
-    fn record_signal(&self, pid: u32, scope: SignalScope) -> Result<(), SignalError> {
+    fn record_signal(&self, pid: u32) -> Result<(), SignalError> {
         {
             let mut guard = self.locked();
-            guard.signal_scopes.push((pid, scope));
+            guard.signaled_pids.push(pid);
             guard.events.push(format!("terminate:{pid}"));
             if guard.signal_failures.contains(&pid) {
                 return Err(SignalError::Delivery {
@@ -349,10 +352,10 @@ impl FakePorts {
         Ok(())
     }
 
-    fn record_force_kill(&self, pid: u32, scope: SignalScope) -> Result<(), SignalError> {
+    fn record_force_kill(&self, pid: u32) -> Result<(), SignalError> {
         {
             let mut guard = self.locked();
-            guard.signal_scopes.push((pid, scope));
+            guard.signaled_pids.push(pid);
             if guard.force_failures.contains(&pid) {
                 return Err(SignalError::Delivery {
                     pid,
@@ -365,15 +368,10 @@ impl FakePorts {
         Ok(())
     }
 
-    fn record_deliver(
-        &self,
-        signal: &str,
-        pid: u32,
-        scope: SignalScope,
-    ) -> Result<(), SignalError> {
+    fn record_deliver(&self, signal: &str, pid: u32) -> Result<(), SignalError> {
         {
             let mut guard = self.locked();
-            guard.signal_scopes.push((pid, scope));
+            guard.signaled_pids.push(pid);
             if guard.signal_failures.contains(&pid) {
                 return Err(SignalError::Delivery {
                     pid,

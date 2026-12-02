@@ -34,6 +34,20 @@ pub async fn truncate(path: &Path) -> io::Result<()> {
         .map(drop)
 }
 
+#[cfg(unix)]
+pub fn sync_parent(path: &Path) -> io::Result<()> {
+    std::fs::File::open(path.parent().unwrap_or(path)).and_then(|dir| dir.sync_all())
+}
+
+#[cfg(not(unix))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "Windows offers no directory fsync; the signature stays uniform across platforms"
+)]
+pub const fn sync_parent(_path: &Path) -> io::Result<()> {
+    Ok(())
+}
+
 #[cfg(test)]
 #[path = "tests/fs_util_tests.rs"]
 mod tests;

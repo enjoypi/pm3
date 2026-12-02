@@ -51,7 +51,9 @@ fn triple_at(args: &[String], flag: &str) -> (String, String) {
 #[test]
 fn the_sandbox_outlives_its_parent_so_a_daemon_restart_can_reclaim_it() {
     assert!(
-        !argv(false, &[]).contains(&"--die-with-parent".to_string()),
+        !argv(false, &[])
+            .iter()
+            .any(|item| item == "--die-with-parent"),
         "a confined service must survive the daemon it was launched from"
     );
 }
@@ -59,7 +61,7 @@ fn the_sandbox_outlives_its_parent_so_a_daemon_restart_can_reclaim_it() {
 #[test]
 fn the_sandbox_keeps_the_session_of_its_launcher_so_group_signals_still_reach_it() {
     assert!(
-        !argv(false, &[]).contains(&"--new-session".to_string()),
+        !argv(false, &[]).iter().any(|item| item == "--new-session"),
         "setsid would detach the service from the process group pm3 signals"
     );
 }
@@ -67,21 +69,23 @@ fn the_sandbox_keeps_the_session_of_its_launcher_so_group_signals_still_reach_it
 #[test]
 fn the_user_and_pid_namespaces_are_always_unshared() {
     let args = argv(false, &[]);
-    assert!(args.contains(&"--unshare-user".to_string()));
-    assert!(args.contains(&"--unshare-pid".to_string()));
+    assert!(args.iter().any(|item| item == "--unshare-user"));
+    assert!(args.iter().any(|item| item == "--unshare-pid"));
 }
 
 #[test]
 fn the_ipc_and_uts_namespaces_are_always_unshared() {
     let args = argv(false, &[]);
-    assert!(args.contains(&"--unshare-ipc".to_string()));
-    assert!(args.contains(&"--unshare-uts".to_string()));
+    assert!(args.iter().any(|item| item == "--unshare-ipc"));
+    assert!(args.iter().any(|item| item == "--unshare-uts"));
 }
 
 #[test]
 fn the_cgroup_namespace_is_unshared_where_the_kernel_offers_it() {
     assert!(
-        argv(false, &[]).contains(&"--unshare-cgroup-try".to_string()),
+        argv(false, &[])
+            .iter()
+            .any(|item| item == "--unshare-cgroup-try"),
         "an older kernel without cgroup namespaces must still start the service"
     );
 }
@@ -105,7 +109,7 @@ fn a_minimal_read_scope_starts_from_an_empty_root() {
     let tmpfs = index_of(&args, "--tmpfs");
     assert_eq!(args.get(tmpfs + 1).map(String::as_str), Some("/"));
     assert!(
-        !args.contains(&"--ro-bind".to_string()),
+        !args.iter().any(|item| item == "--ro-bind"),
         "nothing may be bound read-only outside the allowlist: {args:?}"
     );
 }
@@ -121,7 +125,7 @@ fn a_minimal_read_scope_lays_the_configured_system_roots_back_in() {
         triple_at(&args, "--ro-bind-try"),
         ("/usr".to_string(), "/usr".to_string())
     );
-    assert!(args.contains(&"/etc".to_string()), "got: {args:?}");
+    assert!(args.iter().any(|item| item == "/etc"), "got: {args:?}");
 }
 
 #[test]
@@ -132,7 +136,7 @@ fn a_minimal_read_scope_lays_the_declared_readable_roots_back_in() {
         ..policy(false, &[])
     };
     let args = argv_for(&confined);
-    assert!(args.contains(&"/opt/data".to_string()), "got: {args:?}");
+    assert!(args.iter().any(|item| item == "/opt/data"), "got: {args:?}");
 }
 
 #[test]
@@ -145,7 +149,7 @@ fn a_minimal_read_scope_also_lays_the_derived_readable_paths_back_in() {
     };
     let args = argv_for(&confined);
     assert!(
-        args.contains(&"/private/tmp/models".to_string()),
+        args.iter().any(|item| item == "/private/tmp/models"),
         "got: {args:?}"
     );
 }
@@ -166,19 +170,19 @@ fn a_minimal_read_scope_keeps_the_program_itself_readable() {
 #[test]
 fn a_full_read_scope_does_not_lay_any_allowlist_back_in() {
     assert!(
-        !argv(false, &[]).contains(&"--ro-bind-try".to_string()),
+        !argv(false, &[]).iter().any(|item| item == "--ro-bind-try"),
         "a full read scope needs no allowlist"
     );
 }
 
 #[test]
 fn a_confined_app_loses_its_network_namespace() {
-    assert!(argv(false, &[]).contains(&"--unshare-net".to_string()));
+    assert!(argv(false, &[]).iter().any(|item| item == "--unshare-net"));
 }
 
 #[test]
 fn an_app_with_network_access_keeps_its_network_namespace() {
-    assert!(!argv(true, &[]).contains(&"--unshare-net".to_string()));
+    assert!(!argv(true, &[]).iter().any(|item| item == "--unshare-net"));
 }
 
 #[test]
@@ -193,7 +197,7 @@ fn each_writable_root_is_bound_read_write() {
 #[test]
 fn a_writable_root_keeps_no_trailing_slash() {
     let args = argv(false, &["/srv/api/"]);
-    assert!(args.contains(&"/srv/api".to_string()), "got: {args:?}");
+    assert!(args.iter().any(|item| item == "/srv/api"), "got: {args:?}");
 }
 
 #[test]

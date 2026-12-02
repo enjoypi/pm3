@@ -3,9 +3,9 @@ use std::{io, path::PathBuf, time::Duration};
 use adapters::{
     APPS_PATH, AppConfig, DAEMON_NOT_RUNNING, InlineStart, KillSignaler, Pm3Paths, Reconciled,
     ReplyDto, SERVICES_STOP_ALL_PATH, SIGNAL_ACTION, STOP_SIGNAL_TERM, ServiceContext, ServiceUndo,
-    SignalScope, Signaler as _, StartSettlement, app_action_path, app_path, decode_reply,
-    encode_signal_request, encode_start_request, forget, load_and_parse_config, prepare_inline,
-    render_daemon_gone, render_daemon_stopped, settle_start, split_apps_file,
+    Signaler as _, StartSettlement, app_action_path, app_path, decode_reply, encode_signal_request,
+    encode_start_request, forget, load_and_parse_config, prepare_inline, render_daemon_gone,
+    render_daemon_stopped, settle_start, split_apps_file,
 };
 
 use crate::{
@@ -165,24 +165,23 @@ pub async fn list_apps(config_path: &str, json: bool, full: bool) -> Result<Stri
     if json {
         return Ok(adapters::render_json_list(&reply.views));
     }
-    if full {
-        return Ok(adapters::render_table(
-            &reply.views,
-            adapters::Listing::Full,
-        ));
-    }
-    Ok(reply.report)
+    let listing = if full {
+        adapters::Listing::Full
+    } else {
+        adapters::Listing::Compact
+    };
+    Ok(adapters::render_table(&reply.views, listing))
 }
 
 pub async fn describe_app(config_path: &str, selector: &str, json: bool) -> Result<String> {
     let path = app_path(selector)?;
     let session = prepared_session(config_path).await?;
     let reply = ask(&session, "GET", &path, None).await?;
-    Ok(if json {
-        adapters::render_json_one(reply.views.first())
-    } else {
-        reply.report
-    })
+    if json {
+        return Ok(adapters::render_json_one(reply.views.first()));
+    }
+    let described: Vec<String> = reply.views.iter().map(adapters::render_describe).collect();
+    Ok(described.join("\n"))
 }
 
 pub async fn act_on_app(config_path: &str, selector: &str, action: &str) -> Result<String> {
@@ -231,9 +230,10 @@ pub async fn shutdown_daemon(config_path: &str, with_services: bool) -> Result<S
     KillSignaler::with_stop_signal(
         STOP_SIGNAL_TERM.to_string(),
         pm3.command_timeout_ms,
+        &pm3.kill_path,
         &pm3.service.taskkill_path,
     )
-    .terminate(pid, SignalScope::ProcessGroup)
+    .terminate(pid)
     .await?;
     let budget_ms = pm3.start_timeout_ms;
     if !daemon_released(
@@ -279,7 +279,10 @@ async fn daemon_released(
         tokio::time::sleep(Duration::from_millis(step_ms)).await;
         waited_ms = waited_ms.saturating_add(step_ms);
     }
-    crate::layout::clear_runtime_files(paths).await;
+    if let Ok(Some(_instance)) = crate::daemon::instance_lock::claim_instance(&paths.instance_lock)
+    {
+        crate::layout::clear_runtime_files(paths).await;
+    }
     true
 }
 

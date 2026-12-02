@@ -9,15 +9,14 @@ use tokio::sync::mpsc;
 use super::{
     actor::Daemon,
     events::DaemonEvent,
+    instance_lock::{claim_instance, clear_own_runtime_files},
     ports::DaemonPorts,
     runner::run,
     socket::{BindOutcome, Pm3Listener, bind_uds},
 };
 use crate::{
     Error, Result,
-    layout::{
-        Pm3Places, clear_runtime_files, ensure_layout, host_home, resolve_places, write_pid_file,
-    },
+    layout::{Pm3Places, ensure_layout, host_home, resolve_places, write_pid_file},
     sandbox_probe::detect_host_backend,
     server::serve_listener,
     signal::{ShutdownSignals, SignalRegisterError},
@@ -44,6 +43,8 @@ pub async fn run_daemon_with_shutdown(config_path: &str, shutdown: ShutdownFutur
     let config = load_and_parse_config(config_path)?;
     init_telemetry(&config.telemetry, LogSink::Stdout);
     #[cfg(unix)]
+    require_host_tools(&config.pm3)?;
+    #[cfg(unix)]
     crate::fd_limit::lift_open_file_limit();
     let home = host_home();
     let Pm3Places { paths, cfg_dir } = resolve_places(&config.pm3, home.as_deref())?;
@@ -52,6 +53,9 @@ pub async fn run_daemon_with_shutdown(config_path: &str, shutdown: ShutdownFutur
     let global_env = load_global_env(&config.pm3, &paths.roots.config, home.as_deref())
         .await
         .map_err(|error| unreadable_global_env(&error))?;
+    let Some(_instance) = claim_instance(&paths.instance_lock)? else {
+        return Ok(());
+    };
     let BindOutcome::Bound(listener) =
         bind_uds(&paths.socket, config.pm3.daemon_poll_interval_ms).await?
     else {
@@ -79,8 +83,24 @@ pub async fn run_daemon_with_shutdown(config_path: &str, shutdown: ShutdownFutur
     }
     .with_portable_roots();
     let served = serve_supervised(specs, &paths, listener, shutdown).await;
-    clear_runtime_files(&paths).await;
+    clear_own_runtime_files(&paths).await;
     served
+}
+
+#[cfg(unix)]
+fn require_host_tools(pm3: &adapters::Pm3Config) -> Result<()> {
+    for (field, program) in [
+        ("pm3.kill_path", &pm3.kill_path),
+        ("pm3.ps_path", &pm3.ps_path),
+    ] {
+        if adapters::resolve_executable(program, Some(&pm3.search_path)).is_none() {
+            return Err(Error::MissingHostTool {
+                field,
+                program: program.clone(),
+            });
+        }
+    }
+    Ok(())
 }
 
 fn unreadable_global_env(error: &adapters::AppsFileError) -> Error {

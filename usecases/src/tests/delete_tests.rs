@@ -8,7 +8,7 @@ use crate::{
 async fn deleting_a_running_app_terminates_it_and_drops_the_record() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
-    start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
     let outcome = delete_app(&mut table, &AppSelector::Id(1), &ports)
         .await
         .expect("delete should succeed");
@@ -98,7 +98,7 @@ async fn a_persistence_failure_propagates() {
 async fn a_signal_failure_propagates() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
-    start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
     ports.fail_signal_for(100);
     let err = delete_app(&mut table, &AppSelector::Id(1), &ports)
         .await

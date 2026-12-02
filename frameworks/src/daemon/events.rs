@@ -1,8 +1,13 @@
-use adapters::{DaemonCommand, ExitOutcome};
+use adapters::{DaemonCommand, ExitOutcome, Readiness, ResolvedSpecs};
 
 #[derive(Debug)]
 pub enum DaemonEvent {
     Command(DaemonCommand),
+    Resolved {
+        command: DaemonCommand,
+        keys: Vec<String>,
+        specs: ResolvedSpecs,
+    },
     Exited {
         name: String,
         generation: u64,
@@ -23,6 +28,11 @@ pub enum DaemonEvent {
     },
     SampleMemory,
     SampleLiveness,
+    LivenessChecked {
+        name: String,
+        generation: u64,
+        verdict: Readiness,
+    },
     RotateLogs,
     Ready {
         name: String,

@@ -3,32 +3,42 @@ use std::collections::BTreeMap;
 use entities::ProcessStatus;
 use futures_util::future::join_all;
 use judge::{Change, Verdict, judge_all, surviving_pid};
+use respawn::revive_in_order;
 
 use crate::{
-    FingerprintError, Liveness, Ports, Result, SignalScope, StrandedProcess, UsecaseError,
-    fingerprint::pid_was_recycled,
+    FingerprintError, Liveness, Ports, Result, StrandedProcess, UsecaseError,
+    fingerprint::identity_confirmed,
     persist::save_table,
     record::ProcessRecord,
-    start::{StartKind, StartOutcome, start_one},
+    start::{DeferredStart, StartKind, StartOutcome},
     table::{ProcessTable, dependency_order},
 };
 
 mod judge;
+mod respawn;
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 enum PidTrust {
     Kept,
     Lost,
+    Unknown,
 }
 
 const INIT_PID: u32 = 1;
+
+#[derive(Debug, Default)]
+pub struct ResurrectReport {
+    pub outcomes: Vec<StartOutcome>,
+    pub pending: Vec<DeferredStart>,
+    pub failed: Vec<String>,
+}
 
 pub async fn resurrect(
     table: &mut ProcessTable,
     logs_dir: &str,
     kill_timeout_ms: u64,
     ports: &impl Ports,
-) -> Result<Vec<StartOutcome>> {
+) -> Result<ResurrectReport> {
     let contents = ports.load().await?;
     let boot = ports.identity(INIT_PID).await.into_token();
     let trust = PidTrust::of(contents.boot.as_deref(), boot.as_deref());
@@ -45,32 +55,18 @@ pub async fn resurrect(
     table.remember_boot(boot);
 
     let order = dependency_order(table, log_unordered_recovery);
-    let mut outcomes = Vec::with_capacity(verdicts.len());
     evict_all(&order, &verdicts, kill_timeout_ms, ports).await;
-    for name in &order {
-        let Some((verdict, _expected)) = verdicts.get(name) else {
-            continue;
-        };
-        match verdict {
-            Verdict::Adopt => outcomes.push(adopt(table, name, ports).await),
-            Verdict::Settle { .. } => {}
-            Verdict::Respawn { .. } => match start_one(table, name, logs_dir, ports).await {
-                Ok(outcome) => outcomes.push(outcome),
-                Err(error) => log_recovery_failure("respawn", name, &error),
-            },
-        }
-    }
+    let report = revive_in_order(table, &order, &verdicts, logs_dir, ports).await;
     if let Err(error) = save_table(table, ports).await {
         log_recovery_failure("persist", "-", &error);
     }
-    Ok(outcomes)
+    Ok(report)
 }
 
 struct Eviction<'a> {
     name: &'a str,
     stale: u32,
     expected: Option<&'a str>,
-    scope: SignalScope,
 }
 
 async fn evict_all(
@@ -83,16 +79,11 @@ async fn evict_all(
         .iter()
         .filter_map(|name| eviction_plan(name, verdicts.get(name)?))
         .collect();
-    join_all(plans.iter().map(|plan| {
-        evict_pid(
-            plan.name,
-            plan.stale,
-            plan.expected,
-            plan.scope,
-            kill_timeout_ms,
-            ports,
-        )
-    }))
+    join_all(
+        plans
+            .iter()
+            .map(|plan| evict_pid(plan.name, plan.stale, plan.expected, kill_timeout_ms, ports)),
+    )
     .await;
 }
 
@@ -106,7 +97,6 @@ fn eviction_plan<'a>(name: &'a str, judged: &'a (Verdict, Option<String>)) -> Op
                 name,
                 stale: (*stale)?,
                 expected: expected.as_deref(),
-                scope: SignalScope::ProcessGroup,
             })
         }
         Verdict::Respawn { change, stale } => {
@@ -115,7 +105,6 @@ fn eviction_plan<'a>(name: &'a str, judged: &'a (Verdict, Option<String>)) -> Op
                 name,
                 stale: (*stale)?,
                 expected: expected.as_deref(),
-                scope: change.eviction_scope(),
             })
         }
     }
@@ -148,7 +137,6 @@ async fn sweep_stranded(
             &orphan.name,
             pid,
             orphan.token.as_deref(),
-            SignalScope::ProcessGroup,
             kill_timeout_ms,
             ports,
         )
@@ -160,83 +148,47 @@ async fn evict_pid(
     name: &str,
     pid: u32,
     expected: Option<&str>,
-    scope: SignalScope,
     kill_timeout_ms: u64,
     ports: &impl Ports,
 ) {
-    if !scope.reaches_the_group() {
-        log_unverified_evict(name, pid);
-    }
     let fresh = ports.identity(pid).await;
-    if left_or_recycled(name, pid, &fresh, expected, scope, kill_timeout_ms, ports).await {
+    if left_or_unconfirmed(name, pid, &fresh, expected, kill_timeout_ms, ports).await {
         return;
     }
-    let refused = ports
-        .terminate(pid, scope)
-        .await
-        .err()
-        .map(|e| e.to_string());
+    let refused = ports.terminate(pid).await.err().map(|e| e.to_string());
     log_evict(name, pid, refused.as_deref());
     let liveness = ports.wait_gone(pid, kill_timeout_ms).await;
-    if left_or_recycled(
-        name,
-        pid,
-        &liveness,
-        expected,
-        scope,
-        kill_timeout_ms,
-        ports,
-    )
-    .await
-    {
+    if left_or_unconfirmed(name, pid, &liveness, expected, kill_timeout_ms, ports).await {
         return;
     }
-    let forced = ports
-        .force_kill(pid, scope)
-        .await
-        .err()
-        .map(|e| e.to_string());
+    let forced = ports.force_kill(pid).await.err().map(|e| e.to_string());
     log_force_evict(name, pid, forced.as_deref());
 }
 
-async fn left_or_recycled(
+async fn left_or_unconfirmed(
     name: &str,
     pid: u32,
     liveness: &Liveness,
     expected: Option<&str>,
-    scope: SignalScope,
     kill_timeout_ms: u64,
     ports: &impl Ports,
 ) -> bool {
     if matches!(liveness, Liveness::Gone) {
-        force_lingering_group(name, pid, scope, kill_timeout_ms, ports).await;
+        force_lingering_group(name, pid, kill_timeout_ms, ports).await;
         return true;
     }
-    if pid_was_recycled(liveness, expected) {
+    if !identity_confirmed(liveness, expected) {
         log_spared_evict(name, pid);
         return true;
     }
     false
 }
 
-async fn force_lingering_group(
-    name: &str,
-    pid: u32,
-    scope: SignalScope,
-    kill_timeout_ms: u64,
-    ports: &impl Ports,
-) {
-    if !scope.reaches_the_group() {
-        return;
-    }
+async fn force_lingering_group(name: &str, pid: u32, kill_timeout_ms: u64, ports: &impl Ports) {
     if ports.wait_group_gone(pid, kill_timeout_ms).await {
         return;
     }
-    let forced = ports
-        .force_kill(pid, scope)
-        .await
-        .err()
-        .map(|e| e.to_string());
+    let forced = ports.force_kill(pid).await.err().map(|e| e.to_string());
     log_lingering_group(name, pid, forced.as_deref());
 }
 
@@ -307,16 +259,6 @@ fn log_stranded(app: &str, pid: u32) {
     );
 }
 
-fn log_unverified_evict(app: &str, pid: u32) {
-    tracing::warn!(
-        feature = "resurrect",
-        action = "evict_unverified",
-        service = app,
-        pid,
-        "pm3 has no identity token for this survivor, so it signals the single pid instead of the whole process group",
-    );
-}
-
 fn log_reboot(stored: &str, current: &str) {
     tracing::warn!(
         feature = "resurrect",
@@ -324,6 +266,14 @@ fn log_reboot(stored: &str, current: &str) {
         stored,
         current,
         "the host booted since pm3 last saved its state, so every recorded pid belongs to someone else now",
+    );
+}
+
+fn log_unknown_boot() {
+    tracing::debug!(
+        feature = "resurrect",
+        action = "compare_boot",
+        "pm3 cannot tell whether the host rebooted, so it only signals pids whose identity it confirms",
     );
 }
 
@@ -343,7 +293,7 @@ fn log_spared_evict(app: &str, pid: u32) {
         action = "evict",
         service = app,
         pid,
-        "pm3 spared a pid the kernel handed to another process",
+        "pm3 cannot confirm the pid still belongs to the service, so it never signals it",
     );
 }
 
@@ -446,7 +396,8 @@ fn log_respawn(app: &str, change: Change) {
 impl PidTrust {
     fn of(stored: Option<&str>, current: Option<&str>) -> Self {
         let (Some(stored), Some(current)) = (stored, current) else {
-            return Self::Kept;
+            log_unknown_boot();
+            return Self::Unknown;
         };
         if stored == current {
             return Self::Kept;

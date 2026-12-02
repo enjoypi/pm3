@@ -35,3 +35,28 @@ fn describing_an_unknown_app_reports_not_found() {
     let err = describe_app(&table, &AppSelector::Name("ghost".to_string()), 2000).unwrap_err();
     assert!(matches!(err, UsecaseError::NotFound(_)), "got: {err}");
 }
+
+#[test]
+fn an_overdue_restart_reports_the_delay_left() {
+    let mut table = ProcessTable::new();
+    table.upsert(spec("api"), 0);
+    table.upsert(spec("web"), 0);
+    table.upsert(spec("db"), 0);
+    table
+        .find_by_name_mut("api")
+        .expect("api")
+        .runtime
+        .restart_due_at_ms = Some(1500);
+    table
+        .find_by_name_mut("web")
+        .expect("web")
+        .runtime
+        .restart_due_at_ms = Some(400);
+
+    let overdue = overdue_restarts(&table, 1000);
+
+    assert_eq!(
+        overdue,
+        vec![("api".to_string(), 500), ("web".to_string(), 0)]
+    );
+}

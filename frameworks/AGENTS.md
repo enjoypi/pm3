@@ -31,3 +31,13 @@
 
 - `std::process::exit`（含 clap 的 `--version`/`--help`/解析失败）直接 `ExitProcess`，不跑 CRT atexit ⇒ 子进程 profraw 不落盘，这些路径在 Windows 门禁里恒为 0 命中；只有 `main` 返回 `ExitCode` 的路径计入
 - `tests/` 的 e2e 多数为 `cfg(unix)` ⇒ Windows 的 frameworks 覆盖率只能靠逐个移植 e2e 补
+
+## daemon actor
+
+- spec 解析（可能等 sops 数十秒）MUST NOT 在 actor 里串行 await：`admission.rs` 在后台按 `pm3.spec_resolve_concurrency` 并发解析，结果以 `DaemonEvent::Resolved` 回投；liveness 探测同理以 `ProbeLiveness` effect 外包、`LivenessChecked` 回投（带 generation，过期丢弃）
+- 解析期间涉及同名服务的后续命令 MUST 排队（`parked`），且排在已排队的同名命令之后，否则 `start web` 未解析完时 `stop web` 先执行，顺序颠倒
+
+## daemon 实例锁与定时器
+
+- **单实例靠 `instance_lock` 的 flock，MUST 先拿锁再删旧 socket**：只看 socket 能否连上会让并发启动的两个 daemon 都判定「无人在跑」并互删 socket；锁随进程退出自动释放，不留陈旧状态。退出时只删 pid 文件仍指向自己的运行时文件，CLI 侧拿到锁才清理
+- cron 定时器 MUST 按墙钟分段睡眠（每段至多 `pm3.timer_recheck_ms`）：tokio 的单调时钟在 macOS 睡眠期间不走，一次睡到底会让唤醒后的触发推迟整段睡眠时长

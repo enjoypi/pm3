@@ -1,19 +1,25 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    collections::{HashSet, VecDeque},
+    sync::Arc,
+    time::Duration,
+};
 
 use adapters::{
-    DaemonCommand, ExitOutcome, ProcessLauncher as _, SpecSource, SupervisionEffect,
-    SupervisionOutcome, SupervisionRequest, Supervisor,
+    DaemonCommand, ExitOutcome, ProcessLauncher as _, Readiness, ResolvedSpecs, SpecSource,
+    SupervisionEffect, SupervisionOutcome, SupervisionRequest, Supervisor,
 };
-use tokio::sync::mpsc;
+use tokio::sync::{Semaphore, mpsc};
 
-use super::{events::DaemonEvent, ports::DaemonPorts, timers::TaskBoard};
+use super::{admission::Resolver, events::DaemonEvent, ports::DaemonPorts, timers::TaskBoard};
 
 #[derive(Debug)]
 pub struct Daemon {
     pub(super) events: mpsc::Sender<DaemonEvent>,
-    supervisor: Supervisor,
+    pub(super) supervisor: Supervisor,
+    pub(super) resolver: Resolver,
+    pub(super) resolving: HashSet<String>,
+    pub(super) parked: VecDeque<DaemonCommand>,
     ports: Arc<DaemonPorts>,
-    specs: SpecSource,
     board: TaskBoard,
     poll_interval_ms: u64,
     kill_timeout_ms: u64,
@@ -40,7 +46,11 @@ impl Daemon {
                 specs.config.ready_poll_interval_ms.max(1),
                 specs.config.notify.cooldown_ms,
             ),
-            board: TaskBoard::new(events.clone(), Arc::clone(&ports)),
+            board: TaskBoard::new(
+                events.clone(),
+                Arc::clone(&ports),
+                specs.config.timer_recheck_ms,
+            ),
             ports,
             poll_interval_ms: specs.config.daemon_poll_interval_ms.max(1),
             kill_timeout_ms,
@@ -49,7 +59,12 @@ impl Daemon {
             liveness_failure_threshold: specs.config.liveness_failure_threshold.max(1),
             log_rotate_max_bytes: specs.config.log_rotate_max_bytes,
             log_rotate_interval_ms: specs.config.log_rotate_interval_ms.max(1),
-            specs,
+            resolver: Resolver {
+                permits: Arc::new(Semaphore::new(specs.config.spec_resolve_concurrency.max(1))),
+                specs: Arc::new(specs),
+            },
+            resolving: HashSet::new(),
+            parked: VecDeque::new(),
             events,
         }
     }
@@ -66,11 +81,12 @@ impl Daemon {
         Ok(())
     }
 
-    pub async fn handle(&mut self, request: SupervisionRequest) -> SupervisionOutcome {
-        let (outcome, effects) = self
-            .supervisor
-            .handle(request, &self.specs, &*self.ports)
-            .await;
+    pub(super) async fn handle_resolved(
+        &mut self,
+        request: SupervisionRequest,
+        specs: &ResolvedSpecs,
+    ) -> SupervisionOutcome {
+        let (outcome, effects) = self.supervisor.handle(request, specs, &*self.ports).await;
         self.run(effects);
         outcome
     }
@@ -107,8 +123,18 @@ impl Daemon {
     pub async fn on_liveness_sample(&mut self) {
         let effects = self
             .supervisor
-            .on_liveness_sample(
-                self.liveness_poll_interval_ms,
+            .on_liveness_sample(self.liveness_poll_interval_ms, &*self.ports)
+            .await;
+        self.run(effects);
+    }
+
+    pub async fn on_liveness_checked(&mut self, name: &str, generation: u64, verdict: &Readiness) {
+        let effects = self
+            .supervisor
+            .on_liveness_checked(
+                name,
+                generation,
+                verdict,
                 self.liveness_failure_threshold,
                 &*self.ports,
             )
@@ -168,11 +194,12 @@ impl Daemon {
 
     pub(super) async fn apply(&mut self, event: DaemonEvent) {
         match event {
-            DaemonEvent::Command(command) => {
-                let DaemonCommand { request, reply } = command;
-                let outcome = self.handle(request).await;
-                reply.send(outcome).ok();
-            }
+            DaemonEvent::Command(command) => self.admit(command).await,
+            DaemonEvent::Resolved {
+                command,
+                keys,
+                specs,
+            } => self.on_resolved(command, &keys, &specs).await,
             DaemonEvent::Exited {
                 name,
                 generation,
@@ -192,6 +219,13 @@ impl Daemon {
             }
             DaemonEvent::SampleMemory => self.on_memory_sample().await,
             DaemonEvent::SampleLiveness => self.on_liveness_sample().await,
+            DaemonEvent::LivenessChecked {
+                name,
+                generation,
+                verdict,
+            } => {
+                self.on_liveness_checked(&name, generation, &verdict).await;
+            }
             DaemonEvent::RotateLogs => self.on_log_rotate().await,
             DaemonEvent::Ready { name, generation } => self.on_ready(&name, generation).await,
             DaemonEvent::ReadyTimeout {
@@ -235,6 +269,9 @@ impl Daemon {
     }
 }
 
+#[cfg(test)]
+#[path = "../tests/daemon_admission_tests.rs"]
+mod admission_tests;
 #[cfg(test)]
 #[path = "../tests/daemon_actor_cron_tests.rs"]
 mod cron_tests;

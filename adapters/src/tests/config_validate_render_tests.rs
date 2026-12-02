@@ -122,6 +122,22 @@ fn validate_rejects_an_empty_sops_program() {
 }
 
 #[test]
+fn validate_rejects_an_empty_kill_path() {
+    let mut cfg = valid_config();
+    cfg.pm3.kill_path = String::new();
+    let err = validate_config(&cfg).unwrap_err();
+    assert_eq!(err.to_string(), "cannot accept empty pm3.kill_path");
+}
+
+#[test]
+fn validate_rejects_an_empty_ps_path() {
+    let mut cfg = valid_config();
+    cfg.pm3.ps_path = String::new();
+    let err = validate_config(&cfg).unwrap_err();
+    assert_eq!(err.to_string(), "cannot accept empty pm3.ps_path");
+}
+
+#[test]
 fn validate_rejects_an_empty_osascript_program() {
     let mut cfg = valid_config();
     cfg.pm3.notify.osascript_program = String::new();
@@ -360,3 +376,29 @@ fn validate_rejects_a_zero_liveness_threshold() {
 
 #[path = "config_validate_sandbox_tests.rs"]
 mod sandbox_roots;
+
+#[test]
+fn validate_rejects_a_spec_resolve_concurrency_of_zero() {
+    let mut cfg = valid_config();
+    cfg.pm3.spec_resolve_concurrency = 0;
+    let err = validate_config(&cfg).unwrap_err();
+    assert!(
+        matches!(err, ConfigError::InvalidSpecResolveConcurrency(0)),
+        "got: {err}"
+    );
+    assert_eq!(
+        err.to_string(),
+        "cannot accept pm3.spec_resolve_concurrency 0: must be >= 1"
+    );
+}
+
+#[test]
+fn validate_rejects_a_timer_recheck_of_zero() {
+    let mut cfg = valid_config();
+    cfg.pm3.timer_recheck_ms = 0;
+    let err = validate_config(&cfg).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "cannot accept pm3.timer_recheck_ms 0: must be >= 1"
+    );
+}

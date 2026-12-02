@@ -7,8 +7,8 @@ use adapters::{
     LaunchSpec, LaunchedProcess, Liveness, LogRotateError, LogRotator, PollCadence, Ports,
     ProcessLauncher, ProcessProbe, ProcessRecord, Readiness, ReadyProbe, ReadyProber,
     ResourceSample, RotatedLog, SandboxCommandWrapper, SandboxError, SandboxPolicy, Scheduler,
-    Sha256Fingerprinter, SignalError, SignalScope, Signaler, SpecSource, SystemClock,
-    TokioProcessLauncher, WrappedCommand, YamlDumpStore, wait_for_exit,
+    Sha256Fingerprinter, SignalError, Signaler, SpecSource, SystemClock, TokioProcessLauncher,
+    WrappedCommand, YamlDumpStore, wait_for_exit,
 };
 
 #[cfg(all(target_os = "macos", test))]
@@ -44,6 +44,8 @@ impl DaemonPorts {
         let stop_signal = specs.config.stop_signal.clone();
         let command_timeout_ms = specs.config.command_timeout_ms;
         let taskkill_path = specs.config.service.taskkill_path.clone();
+        let kill_path = specs.config.kill_path.clone();
+        let ps_path = specs.config.ps_path.clone();
         let poll_interval_ms = specs.config.daemon_poll_interval_ms;
         let minimal_read_roots = specs.config.sandbox.minimal_read_roots.clone();
         let search_path = specs.config.search_path.clone();
@@ -57,12 +59,14 @@ impl DaemonPorts {
             signaler: KillSignaler::with_stop_signal(
                 stop_signal,
                 command_timeout_ms,
+                &kill_path,
                 &taskkill_path,
             ),
             wrapper: SandboxCommandWrapper::new(backend, minimal_read_roots),
             store: YamlDumpStore::new(dump_file, specs),
             clock: SystemClock,
             probe: Arc::new(HostProcessProbe::with_timeout(
+                &ps_path,
                 command_timeout_ms,
                 poll_interval_ms,
             )),
@@ -200,16 +204,16 @@ impl ReadyProber for DaemonPorts {
 }
 
 impl Signaler for DaemonPorts {
-    async fn terminate(&self, pid: u32, scope: SignalScope) -> Result<(), SignalError> {
-        self.signaler.terminate(pid, scope).await
+    async fn terminate(&self, pid: u32) -> Result<(), SignalError> {
+        self.signaler.terminate(pid).await
     }
 
-    async fn force_kill(&self, pid: u32, scope: SignalScope) -> Result<(), SignalError> {
-        self.signaler.force_kill(pid, scope).await
+    async fn force_kill(&self, pid: u32) -> Result<(), SignalError> {
+        self.signaler.force_kill(pid).await
     }
 
-    async fn deliver(&self, signal: &str, pid: u32, scope: SignalScope) -> Result<(), SignalError> {
-        self.signaler.deliver(signal, pid, scope).await
+    async fn deliver(&self, signal: &str, pid: u32) -> Result<(), SignalError> {
+        self.signaler.deliver(signal, pid).await
     }
 }
 

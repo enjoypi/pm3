@@ -88,6 +88,15 @@ pub enum Error {
     )]
     GlobalEnvironment { reason: String },
 
+    #[error("cannot lock the pm3 daemon instance '{path}': {reason}")]
+    InstanceLock { path: String, reason: String },
+
+    #[error("cannot find {field} '{program}' on this host; the daemon refuses to start without it")]
+    MissingHostTool {
+        field: &'static str,
+        program: String,
+    },
+
     #[error("cannot determine the pm3 binary path: {reason}")]
     ServiceProgram { reason: String },
 

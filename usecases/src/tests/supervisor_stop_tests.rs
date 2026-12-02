@@ -6,7 +6,7 @@ use crate::{
 
 async fn running_supervisor(ports: &FakePorts) -> Supervisor {
     let mut supervisor = supervisor();
-    start_apps(&mut supervisor.table, &[spec("api")], LOGS_DIR, ports).await;
+    start_apps(&mut supervisor.table, &[spec("api")], LOGS_DIR, &[], ports).await;
     supervisor
 }
 
@@ -193,7 +193,7 @@ async fn stopping_everything_drops_a_waiter_whose_dependency_never_became_ready(
         crate::ports_test_helpers::spec_probed("db"),
         crate::ports_test_helpers::spec_with_deps("web", &["db"]),
     ];
-    let report = start_apps(&mut supervisor.table, &specs, LOGS_DIR, &ports).await;
+    let report = start_apps(&mut supervisor.table, &specs, LOGS_DIR, &[], &ports).await;
     for deferred in report.pending {
         for dependency in &deferred.waiting_on {
             supervisor

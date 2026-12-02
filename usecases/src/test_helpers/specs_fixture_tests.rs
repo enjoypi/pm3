@@ -78,7 +78,7 @@ pub const LOGS_DIR: &str = "/fake/logs";
 
 pub async fn started_table(ports: &FakePorts) -> ProcessTable {
     let mut table = ProcessTable::new();
-    start_apps(&mut table, &[spec("api")], LOGS_DIR, ports).await;
+    start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], ports).await;
     table
 }
 
@@ -132,4 +132,54 @@ impl SpecResolver for StaticResolver {
         }
         Ok(spec(name))
     }
+}
+
+pub struct DeclaredResolver(pub Vec<AppSpec>);
+
+#[expect(
+    clippy::unused_async_trait_impl,
+    reason = "桩实现直接返回既有值，无 await；改 impl Future + ready 会让测试夹具难读"
+)]
+impl SpecResolver for DeclaredResolver {
+    async fn prepare(&self, name: &str) -> Result<AppSpec, SpecResolveError> {
+        Ok(self
+            .0
+            .iter()
+            .find(|declared| declared.name == name)
+            .cloned()
+            .unwrap_or_else(|| spec(name)))
+    }
+}
+
+pub async fn sample_liveness(
+    supervisor: &mut Supervisor,
+    interval_ms: u64,
+    threshold: u32,
+    ports: &FakePorts,
+) -> Vec<crate::SupervisionEffect> {
+    let mut effects = supervisor.on_liveness_sample(interval_ms, ports).await;
+    let probes: Vec<(String, u64, ReadyProbe)> = effects
+        .iter()
+        .filter_map(|effect| {
+            if let crate::SupervisionEffect::ProbeLiveness {
+                name,
+                generation,
+                probe,
+            } = effect
+            {
+                Some((name.clone(), *generation, probe.clone()))
+            } else {
+                None
+            }
+        })
+        .collect();
+    for (name, generation, probe) in probes {
+        let verdict = crate::ports::ReadyProber::check_ready(ports, &probe).await;
+        effects.extend(
+            supervisor
+                .on_liveness_checked(&name, generation, &verdict, threshold, ports)
+                .await,
+        );
+    }
+    effects
 }

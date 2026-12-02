@@ -81,6 +81,67 @@ async fn a_blocked_home_stops_the_daemon() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn a_missing_host_tool_stops_the_daemon_before_it_binds() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let home = dir.path().join("home");
+    let config = write_config(dir.path(), &home.to_string_lossy());
+    let yaml = std::fs::read_to_string(&config).expect("read the config");
+    std::fs::write(
+        &config,
+        yaml.replace("  restart:\n", "  ps_path: '/nonexistent/ps'\n  restart:\n"),
+    )
+    .expect("point ps at a missing program");
+    let err = run_daemon_with_shutdown(config.to_str().expect("path"), Box::pin(async {}))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("pm3.ps_path") && err.contains("/nonexistent/ps"),
+        "got: {err}"
+    );
+    let paths = resolve_paths(Pm3Roots::single(&home));
+    assert!(!paths.socket.exists(), "a daemon without ps must not serve");
+}
+
+#[tokio::test]
+async fn an_instance_lock_blocked_by_a_directory_stops_the_daemon() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let home = dir.path().join("home");
+    let paths = resolve_paths(Pm3Roots::single(&home));
+    std::fs::create_dir_all(&paths.instance_lock).expect("occupy the lock path");
+    let config = write_config(dir.path(), &home.to_string_lossy());
+    let err = run_daemon_with_shutdown(config.to_str().expect("path"), Box::pin(async {}))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("cannot lock the pm3 daemon instance"),
+        "got: {err}"
+    );
+}
+
+#[tokio::test]
+async fn a_daemon_that_finds_the_instance_held_leaves_the_runtime_files_alone() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let home = dir.path().join("home");
+    let paths = resolve_paths(Pm3Roots::single(&home));
+    std::fs::create_dir_all(&paths.logs_dir).expect("prepare the home");
+    let _first = super::super::instance_lock::claim_instance(&paths.instance_lock)
+        .expect("lock the instance")
+        .expect("hold the instance");
+    std::fs::write(&paths.socket, "first").expect("seed the first daemon's socket");
+    let config = write_config(dir.path(), &home.to_string_lossy());
+    run_daemon_with_shutdown(config.to_str().expect("path"), Box::pin(async {}))
+        .await
+        .expect("a second daemon exits quietly");
+    assert_eq!(
+        std::fs::read_to_string(&paths.socket).expect("read the socket file"),
+        "first"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn a_socket_path_blocked_by_a_directory_stops_the_daemon() {
     let dir = tempfile::tempdir().expect("temp dir");
     let home = dir.path().join("home");
@@ -265,7 +326,11 @@ async fn a_running_daemon_answers_a_list_request() {
         .request("GET", "/apps", None)
         .await
         .expect("should answer");
-    assert!(reply.body.contains("no apps"), "got: {}", reply.body);
+    assert!(
+        reply.body.contains(r#""report":"""#),
+        "an empty listing carries no views, got: {}",
+        reply.body
+    );
 
     shutdown.send(()).expect("signal shutdown");
     daemon.await.expect("join").expect("serve ok");

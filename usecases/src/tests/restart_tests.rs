@@ -25,7 +25,7 @@ async fn restarting_a_stopped_app_starts_it_immediately() {
 async fn restarting_a_running_app_terminates_it_and_records_the_intent() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
-    start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
     let outcome = restart_app(&mut table, &AppSelector::Id(1), LOGS_DIR, &ports)
         .await
         .expect("restart should succeed");
@@ -70,7 +70,7 @@ async fn restarting_a_running_record_without_a_pid_needs_no_force_kill() {
 async fn restarting_an_app_that_is_already_stopping_spawns_no_second_instance() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
-    start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
     let selector = AppSelector::Id(1);
     restart_app(&mut table, &selector, LOGS_DIR, &ports)
         .await
@@ -116,7 +116,7 @@ async fn a_persistence_failure_while_restarting_a_stopped_app_still_reports_the_
 async fn a_persistence_failure_while_restarting_a_running_app_still_reports_the_force_kill_pid() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
-    start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
     ports.fail_save();
     let outcome = restart_app(&mut table, &AppSelector::Id(1), LOGS_DIR, &ports)
         .await
@@ -131,7 +131,7 @@ async fn a_persistence_failure_while_restarting_a_running_app_still_reports_the_
 async fn a_signal_failure_while_restarting_propagates() {
     let ports = FakePorts::new(1000);
     let mut table = ProcessTable::new();
-    start_apps(&mut table, &[spec("api")], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[spec("api")], LOGS_DIR, &[], &ports).await;
     ports.fail_signal_for(100);
     let err = restart_app(&mut table, &AppSelector::Id(1), LOGS_DIR, &ports)
         .await
@@ -147,7 +147,7 @@ async fn a_signal_failure_while_restarting_leaves_no_pending_restart_behind() {
         autorestart: false,
         ..spec("api")
     };
-    start_apps(&mut table, &[once], LOGS_DIR, &ports).await;
+    start_apps(&mut table, &[once], LOGS_DIR, &[], &ports).await;
     ports.fail_signal_for(100);
     restart_app(&mut table, &AppSelector::Id(1), LOGS_DIR, &ports)
         .await

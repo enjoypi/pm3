@@ -64,10 +64,19 @@ fn expand_field(
     };
 
     let Some(step) = step else {
+        let high = drawable_high(low, high, weekday);
         return Ok(normalise_weekday(rng.u32(low..=high), weekday).to_string());
     };
     let offset = low.saturating_add(rng.u32(0..step)).min(high);
     Ok(format!("{offset}-{high}/{step}"))
+}
+
+const fn drawable_high(low: u32, high: u32, weekday: bool) -> u32 {
+    if weekday && low == 0 && high == SUNDAY_ALIAS {
+        SUNDAY_ALIAS - 1
+    } else {
+        high
+    }
 }
 
 const fn normalise_weekday(value: u32, weekday: bool) -> u32 {

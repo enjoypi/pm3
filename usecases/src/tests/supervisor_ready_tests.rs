@@ -2,7 +2,7 @@ use entities::ProcessStatus;
 
 use super::*;
 use crate::{
-    SupervisionEffect,
+    DumpError, SupervisionEffect, UsecaseError,
     ports_test_helpers::{
         FakePorts, LOGS_DIR, spec, spec_probed, spec_with_deps, status_of, supervisor,
     },
@@ -15,7 +15,7 @@ async fn start_probed(
     name: &str,
 ) -> SupervisionEffect {
     let specs = vec![spec_probed(name)];
-    let report = start_apps(&mut supervisor.table, &specs, LOGS_DIR, ports).await;
+    let report = start_apps(&mut supervisor.table, &specs, LOGS_DIR, &[], ports).await;
     let mut effects = Vec::new();
     supervisor.watch_all(&report.outcomes, &mut effects);
     effects
@@ -228,7 +228,7 @@ async fn start_batch_effects(
     ports: &FakePorts,
     specs: &[entities::AppSpec],
 ) -> Vec<SupervisionEffect> {
-    let report = start_apps(&mut supervisor.table, specs, LOGS_DIR, ports).await;
+    let report = start_apps(&mut supervisor.table, specs, LOGS_DIR, &[], ports).await;
     let mut effects = Vec::new();
     supervisor.watch_all(&report.outcomes, &mut effects);
     for deferred in report.pending {
@@ -273,7 +273,10 @@ async fn an_unreadable_environment_stops_the_takeover_instead_of_evicting() {
         .await
         .expect_err("a takeover pm3 cannot rebuild must not proceed");
 
-    assert!(err.blocks_takeover(), "got: {err}");
+    assert!(
+        matches!(err, UsecaseError::Dump(DumpError::Unreadable { .. })),
+        "got: {err}"
+    );
     assert!(
         ports.terminated().is_empty(),
         "nothing may be signalled when pm3 cannot tell what is running"
@@ -281,15 +284,21 @@ async fn an_unreadable_environment_stops_the_takeover_instead_of_evicting() {
 }
 
 #[tokio::test]
-async fn an_ordinary_read_failure_still_lets_the_daemon_serve() {
+async fn a_read_failure_stops_the_takeover_before_the_dump_is_overwritten() {
     let ports = FakePorts::new(1000);
     ports.fail_load();
     let mut supervisor = supervisor();
 
-    let effects = supervisor
+    let err = supervisor
         .resurrect_saved(&ports)
         .await
-        .expect("a broken state file is survivable");
+        .expect_err("serving an empty table would overwrite the saved apps");
 
-    assert_eq!(effects, [], "got: {effects:?}");
+    assert!(
+        matches!(err, UsecaseError::Dump(DumpError::Read { .. })),
+        "got: {err}"
+    );
 }
+
+#[path = "supervisor_ready_restart_tests.rs"]
+mod restart;

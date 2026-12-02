@@ -5,6 +5,7 @@ use thiserror::Error;
 pub const SOCKET_FILE: &str = "pm3.sock";
 pub const PID_FILE: &str = "pm3.pid";
 pub const LOCK_FILE: &str = "pm3.lock";
+pub const INSTANCE_LOCK_FILE: &str = "pm3.daemon.lock";
 pub const CONFIG_FILE: &str = "config.yaml";
 pub const DUMP_FILE: &str = "dump.yaml";
 pub const DAEMON_LOG_FILE: &str = "pm3.log";
@@ -72,6 +73,7 @@ pub struct Pm3Paths {
     pub socket: PathBuf,
     pub pid_file: PathBuf,
     pub lock_file: PathBuf,
+    pub instance_lock: PathBuf,
     pub config_file: PathBuf,
     pub dump_file: PathBuf,
     pub logs_dir: PathBuf,
@@ -124,6 +126,7 @@ pub fn resolve_paths(roots: Pm3Roots) -> Pm3Paths {
         socket: roots.runtime.join(SOCKET_FILE),
         pid_file: roots.runtime.join(PID_FILE),
         lock_file: roots.runtime.join(LOCK_FILE),
+        instance_lock: roots.runtime.join(INSTANCE_LOCK_FILE),
         config_file: roots.config.join(CONFIG_FILE),
         dump_file: roots.state.join(DUMP_FILE),
         logs_dir: roots.state.join(LOGS_DIR),

@@ -40,6 +40,9 @@ pub struct RuntimeDto {
 
     #[serde(default)]
     pub schedule_armed: bool,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart_due_at_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -81,6 +84,7 @@ pub fn decode_state(dto: StateDto) -> Result<ProcessRuntime, DecodeError> {
         supervised_restart,
         liveness_failures,
         schedule_armed,
+        restart_due_at_ms,
     } = runtime;
     let parsed = ProcessStatus::parse(&status).ok_or_else(|| DecodeError::UnknownStatus {
         app: name.clone(),
@@ -100,6 +104,7 @@ pub fn decode_state(dto: StateDto) -> Result<ProcessRuntime, DecodeError> {
         supervised_restart,
         liveness_failures,
         schedule_armed,
+        restart_due_at_ms,
     };
     decoded
         .validate_consistency()
@@ -152,6 +157,7 @@ fn encode_state(record: &ProcessRecord) -> StateDto {
         supervised_restart,
         liveness_failures,
         schedule_armed,
+        restart_due_at_ms,
     } = runtime;
     StateDto {
         name: name.clone(),
@@ -168,6 +174,7 @@ fn encode_state(record: &ProcessRecord) -> StateDto {
             supervised_restart: *supervised_restart,
             liveness_failures: *liveness_failures,
             schedule_armed: *schedule_armed,
+            restart_due_at_ms: *restart_due_at_ms,
         },
     }
 }

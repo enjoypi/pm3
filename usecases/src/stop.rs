@@ -1,7 +1,7 @@
 use entities::ProcessStatus;
 
 use crate::{
-    Ports, Result, SignalScope, UsecaseError,
+    Ports, Result, UsecaseError,
     persist::save_table,
     record::ProcessRecord,
     selector::AppSelector,
@@ -111,7 +111,7 @@ pub(crate) async fn request_stop(
         });
     };
 
-    ports.terminate(pid, SignalScope::ProcessGroup).await?;
+    ports.terminate(pid).await?;
     record.runtime.mark_stopping();
     log_stopping(&name, pid);
     Ok(StopOutcome {

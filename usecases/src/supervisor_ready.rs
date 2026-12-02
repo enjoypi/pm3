@@ -1,10 +1,10 @@
 use entities::ProcessStatus;
 
 use crate::{
-    Ports, SignalScope,
+    Ports,
     alert::AlertKind,
     persist::save_table,
-    start::{StartKind, register_one},
+    start::{DeferredStart, StartKind, StartMode, launch_deferred},
     supervision::SupervisionEffect,
     supervisor::Supervisor,
     supervisor_log::{log_failure, log_probe_ready, log_ready_timeout, log_waiter_cancelled},
@@ -64,7 +64,7 @@ impl Supervisor {
             let token = record.runtime.identity_token().map(str::to_owned);
             (pid, token)
         };
-        if let Err(error) = ports.terminate(pid, SignalScope::ProcessGroup).await {
+        if let Err(error) = ports.terminate(pid).await {
             log_failure("ready_timeout", name, &crate::UsecaseError::from(error));
         }
         self.schedule_force_kill(name, Some(pid), token, &mut effects);
@@ -78,6 +78,10 @@ impl Supervisor {
             log_failure("ready_timeout", name, &error);
         }
         effects
+    }
+
+    pub(crate) fn forgive_ready(&mut self, name: &str) {
+        self.ready_failed.remove(name);
     }
 
     pub(crate) fn cancel_ready(&mut self, name: &str, effects: &mut Vec<SupervisionEffect>) {
@@ -136,19 +140,17 @@ impl Supervisor {
         ports: &impl Ports,
         effects: &mut Vec<SupervisionEffect>,
     ) {
-        let released = match register_one(&mut self.table, waiter, &self.logs_dir, ports).await {
+        let mode = self.release_mode(waiter);
+        let attempt = launch_deferred(&mut self.table, waiter, &self.logs_dir, mode, ports).await;
+        let released = match attempt {
             Ok(outcome) => {
                 self.watch(&outcome, effects);
                 self.arm_timer(waiter, ports, effects);
                 self.releases_waiters(waiter, outcome.kind)
             }
-            Err(_error) => {
-                self.mark_errored_if_settled(waiter);
-                self.fail_downstream(waiter);
-                effects.extend(
-                    self.alerts
-                        .fire(waiter, AlertKind::LaunchFailed, ports.now_ms()),
-                );
+            Err(error) => {
+                log_failure("start", waiter, &error);
+                self.launch_failed(waiter, ports.now_ms(), effects);
                 false
             }
         };
@@ -158,6 +160,39 @@ impl Supervisor {
         if released {
             queue.push(waiter.to_string());
         }
+    }
+
+    fn release_mode(&mut self, name: &str) -> StartMode {
+        if self.fire_on_release.remove(name) {
+            return StartMode::Fire;
+        }
+        StartMode::Register
+    }
+
+    pub(crate) fn register_waiters(&mut self, pending: Vec<DeferredStart>) {
+        for deferred in pending {
+            if deferred.mode == StartMode::Fire {
+                self.fire_on_release.insert(deferred.name.clone());
+            }
+            for dependency in deferred.waiting_on {
+                let waiting = self.waiters.entry(dependency).or_default();
+                if !waiting.contains(&deferred.name) {
+                    waiting.push(deferred.name.clone());
+                }
+            }
+        }
+    }
+
+    pub(crate) async fn release_if_online(
+        &mut self,
+        name: &str,
+        ports: &impl Ports,
+        effects: &mut Vec<SupervisionEffect>,
+    ) {
+        if !self.releases_waiters(name, StartKind::Spawned) {
+            return;
+        }
+        self.launch_waiters(name, ports, effects).await;
     }
 
     fn releases_waiters(&self, name: &str, kind: StartKind) -> bool {
@@ -196,6 +231,7 @@ impl Supervisor {
     }
 
     fn forget_waiter(&mut self, name: &str) {
+        self.fire_on_release.remove(name);
         self.waiters
             .values_mut()
             .for_each(|list| list.retain(|waiter| waiter != name));
