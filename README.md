@@ -1,0 +1,130 @@
+# pm3
+
+带严格沙箱隔离的极简 pm2。需求与设计取舍见 [docs/requirements.md](docs/requirements.md)。
+
+## 安装
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/enjoypi/pm3/main/install.sh | sh
+```
+
+预编译产物支持 macOS arm64、Linux x86_64/aarch64；其余平台用 `cargo install --git https://github.com/enjoypi/pm3 --bin pm3`。
+
+升级：`pm3 install [新二进制]`。它会备份当前程序、自启配置与 pm3 配置到 `<data>/install-backups/<旧版本号>`，换上新程序并确认全部服务已被接管。回滚即把这三样从备份目录取回。
+
+### 平台准备
+
+- Linux：安装 `bubblewrap`。Ubuntu 24.04+ 还需给 `/usr/bin/bwrap` 加带 `userns,` 的 AppArmor profile（`/etc/apparmor.d/bwrap`，`flags=(unconfined)`），再执行 `sudo apparmor_parser -r /etc/apparmor.d/bwrap`
+- macOS：要看到失败通知，在「系统设置 → 通知 → 脚本编辑器」允许通知，并把「显示预览」设为「始终」
+
+## 命令
+
+```sh
+pm3 start --name web [选项] <程序> <参数...>
+pm3 start <服务文件>
+pm3 list                       # 别名 l ls ps status
+pm3 describe web               # 别名 desc info show；--json
+pm3 restart|stop|delete|reset web
+pm3 stop|restart|delete|reset all
+pm3 logs web                   # -n 行数，--nostream 不跟随，--err 看 stderr，--all 合并，--clear 清空
+pm3 config check               # 校验 pm3 自身配置
+pm3 config show                # 打印替换占位符后的最终配置
+pm3 startup [--status] [--dry-run]
+pm3 unstartup [--dry-run]
+pm3 shutdown [--with-services]
+pm3 completion <SHELL>
+```
+
+- pm3 的选项必须写在程序之前，程序之后的都属于程序
+- `all` 是保留名，不能用作服务名；服务名也不能以 `.enc` 结尾
+- `restart` 会重新读取服务配置与 `.env`
+- `shutdown` 默认只停 daemon，服务继续运行并由下一个 daemon 接管
+- 目标服务文件已存在且内容不同时，`start` 显示差异并拒绝覆盖，加 `-f`/`--force` 才写入
+
+### `start` 选项
+
+| 选项 | 含义 |
+|---|---|
+| `--cwd DIR` | 工作目录，默认为该服务自己的目录 |
+| `--cron EXPR` | 5 段 cron，别名 `--cron-restart` |
+| `--no-autorestart` | 退出后不重启 |
+| `--network` | 允许联网 |
+| `--writable-dir DIR` | 追加可写目录，可重复 |
+| `--readable-dir DIR` | 追加可读目录，可重复 |
+| `--max-memory-restart 300M` | 常驻内存超限即重启 |
+| `--ready-exec CMD` | 就绪检查：执行命令，退出码 0 为就绪 |
+| `--ready-tcp HOST:PORT` | 就绪检查：能连上即就绪 |
+| `--listen-timeout MS` | 就绪总时限，默认 30000 |
+| `--stop-exit-codes CODE` | 视为正常停止的退出码，可重复 |
+
+## 服务文件
+
+每个服务一个 `<cfg>/<服务名>.yaml`，可手改；家目录写 `${HOME}`，程序写裸名。
+
+```yaml
+apps:
+  - name: web
+    script: myserver
+    args: ["--port", "8080", "--data", "${PM3_SERVICE_CWD}"]
+    depends_on: [db]
+    autorestart: true
+    schedule: "~ 8,20 * * *"
+    max_memory: 300M
+    ready_probe:
+      tcp: "127.0.0.1:8080"
+    liveness_tcp: "127.0.0.1:8080"
+    priority: background
+    sandbox:
+      mode: workspace-write
+      read: minimal
+      network: false
+      listen: [8080]
+      writable_roots: []
+      readable_roots: []
+```
+
+- `${PM3_SERVICE_CWD}`：替换为该服务的工作目录
+- `sandbox.mode`：`workspace-write`（默认）、`read-only` 或 `danger-full-access`（关闭沙箱，用于 sshd 等自带沙箱的程序）
+- `sandbox.read`：`minimal`（默认，只读系统目录、程序自身与工作目录）或 `full`
+- `sandbox.listen`：只监听本机的 TCP 端口，仅 macOS；须保持 `network: false`，且程序应自行绑定 `127.0.0.1`
+- `liveness_tcp`：在线期间持续探测，连续失败次数达到 `pm3.liveness_failure_threshold` 即重启
+- 重启策略：`min_uptime_ms`、`max_restarts`、`restart_delay_ms`、`max_restart_delay_ms`（退避上限，默认 15000；`restart_delay_ms: 0` 为不退避）
+- `priority`（仅 macOS）：`background`（默认）、`standard` 或 `interactive`，覆盖服务启动的全部后代，下次重启生效
+- `self_responsible: true`（仅 macOS，须 `danger-full-access`）：隐私权限按该服务自身程序判定，下次重启生效。`script` 须直接写需要授权的程序，不能用 `sh -c 'exec …'` 包一层，否则权限会授给 `/bin/sh`
+- 不接受 `env` 字段，环境变量写在 `.env` 里
+
+### cron 随机语法
+
+`~` 为该字段取随机值，`a~b` 在区间内随机，`a~b/n` 在区间内按步长随机。随机值在一个周期内固定，周期取最粗随机字段的上一级：随机分钟对应小时，随机小时对应天，随机星期对应周，随机日期对应月，随机月份对应年。例如 `~ 8,20 * * *` 每天恰好跑两次，每次分钟不同。
+
+## 环境变量与凭据
+
+- `<cfg>/<服务名>.env`：每行 `KEY=VALUE`，`#` 开头为注释。pm3 另外注入 `HOME`，`.env` 中声明的 `HOME` 优先
+- 值中的 `$HOME`、`${HOME}` 会被展开，其余 `$` 原样保留；用单引号包住的值整体原样保留
+- `<config 根>/pm3.env`：所有服务共享的环境
+- `<cfg>/<服务名>.enc.yaml`：sops 加密的凭据，存在时整体取代 `.env`。须在 pm3 配置里设 `sops_identity_file`，未设置则退回 `.env` 并标记该服务。解密后的值原样交给服务，只展开 `$HOME`
+- `pm3 describe` 显示凭据来源：`plain (2 values)`、`encrypted (3 values)`、`encrypted, not opened (0 values)`
+
+## pm3 配置
+
+`<config 根>/config.yaml`，常用字段：
+
+| 字段 | 含义 |
+|---|---|
+| `pm3.home` / `cfg_dir` / `state_dir` / `runtime_dir` / `data_dir` | 覆盖各目录；设了 `home` 即全部放在该单一目录下 |
+| `pm3.search_path` | 服务查找程序的路径，不继承 shell 的 `PATH` |
+| `pm3.notify.enabled` / `cooldown_ms` / `title` / `messages` | 失败通知开关、冷却（默认一小时）与文案 |
+| `pm3.service.max_tasks` | 自启配置中 pm3 与全部服务的进程数上限 |
+| `pm3.service.cpu_quota_percent` | CPU 配额，仅 Linux，0 为不限 |
+| `pm3.sops_identity_file` | sops 解密身份 |
+
+## 文件位置
+
+| 位置 | 内容 |
+|---|---|
+| `~/.config/pm3`（`$XDG_CONFIG_HOME/pm3`） | `config.yaml`、`pm3.env`、服务文件及其 `.env`/`.enc.yaml` |
+| `~/.local/state/pm3`（`$XDG_STATE_HOME/pm3`） | 运行状态 `dump.yaml`、日志、各服务工作目录 |
+| `$XDG_RUNTIME_DIR/pm3` | socket、pid 文件；无此变量时用 `/run/user/<uid>/pm3`，再退回 state 目录下的 `run` |
+| `~/.local/share/pm3`（`$XDG_DATA_HOME/pm3`） | 升级备份 `install-backups` |
+
+`pm3 startup` 会把这些目录固化为 `PM3_CONFIG_DIR`、`PM3_STATE_DIR`、`PM3_RUNTIME_DIR`、`PM3_DATA_DIR` 写进自启配置。旧安装设置了 `PM3_HOME` 或 `pm3.home` 时，全部文件留在该单一目录下。

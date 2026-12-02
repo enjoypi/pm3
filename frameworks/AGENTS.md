@@ -1,5 +1,33 @@
-# frameworks — entry points and assembly
+# frameworks：入口与装配
 
-`main.rs` + DI assembly + route binding + log initialization + lifecycle. No business logic, no format conversion.
+`main.rs`、DI 装配、路由绑定、日志初始化、生命周期。无业务逻辑，无格式转换。内层类型只经 `adapters` 的具名重导出获得（见 `arch_tests/AGENTS.md`）。
 
-**MUST NOT depend on `usecases`/`entities` (enforced by `arch_tests`): all inner-layer types come from the named re-exports in `adapters`.**
+## macOS `self_responsible` 与跳板
+
+- 负责进程在进程诞生时定死，后代继承 ⇒ 跳板 `pm3 __disclaim` MUST 在 argv 最外层并用 `POSIX_SPAWN_SETEXEC`（pid、`ps lstart` 身份不变），故只许 `danger-full-access`（受限服务最外层是 `sandbox-exec`）
+- exec 成功后跳板进程的 profraw 不落盘 ⇒ `disclaim::exec_disclaimed` MUST 保持无分支直线代码，由失败用例覆盖全部行
+- 该字段不进启动指纹：改它不该让 daemon 重启时连带重启 sshd 断开会话。tmux server 归属取决于首个启动它的会话
+- 服务的 `script` MUST 直接写需要授权的程序，MUST NOT 用 `sh -c 'exec …'` 包一层：TCC 按 disclaim 时被启动的程序记账（同系统 sshd 要给 `sshd-keygen-wrapper` 授权），包一层就得给 `/bin/sh` 授权，所有 sh 脚本跟着获权
+- `responsibility_get_pid_responsible_for_pid` 在负责进程已退出的进程链里（如终端重启后仍存活的 tmux/herdr 会话）对每个进程都返回它自己 ⇒ 这种环境下观察不到「继承 daemon 的负责进程」，`self_responsible` e2e 以「测试进程与 daemon 都对自己负责」识别断链并改断言
+
+## macOS `priority`
+
+- apptype 与 QoS 夹紧在 spawn 时设定并遗传给全部后代 ⇒ 每个服务都经跳板 `pm3 __disclaim --disclaim <0|1> --process-type <N> --qos-clamp <N>` 启动，三个 setter 无条件调用，0 表示继承
+- clap 默认 `--disclaim 1`、其余为 0，MUST 保持，使旧形态 `__disclaim -- prog` 语义不变：`just install` 换完二进制、交接之前，旧 daemon 会用新二进制拉起服务
+- plist 的 `ProcessType` MUST 为 `Interactive`：`Standard` 会被 launchd 加 utility 夹紧，子进程无法解除，任何服务都到不了 interactive；`Background` 会让 daemon 整体落到 pri 4
+- daemon 自降 MUST 只用线程 QoS（`runtime_for` 的 `on_thread_start`）：线程 QoS 不遗传，夹紧与 darwinbg 会遗传给服务
+- 跳板让 spawn 本身恒成功 ⇒ `disclaim::wrap` 先同步拒绝不可执行的 `program`，保住「批量启动半成功即回滚」；ENOEXEC 仍只能由跳板写入服务的错误日志
+- lib 单测里 `current_exe` 是测试二进制，跳板由 `platform::trampoline_program` 的 sh 替身顶替
+- 观测读 `proc_pidinfo` 的 `pti_priority`/`pth_priority`（`getpriority` 恒为 0）。刚 fork 的子进程 `pti_priority` 先读到 31，约百毫秒内才落到夹紧后的档位 ⇒ 断言 MUST 轮询到稳定值（`tests/priority.rs` 的 `settled_priority`）
+- e2e MUST NOT 用 `taskpolicy` 模拟后台父进程：它设的 ext darwinbg 无法解除
+
+## 测试替身脚本
+
+- macOS 首次执行新建的 shebang 脚本会被内核挂在 `_dyld_start`，等 `syspolicyd` 做 Gatekeeper 扫描（日志 `GK performScan`）：单次约 0.5–0.8 秒，并发 8 个时排队到约 3 秒 ⇒ 5 秒预算的用例成片超时
+- 终端的「开发者工具」豁免要求负责进程仍在运行：图形终端里直接执行约 5ms；复用器（如 `herdr server`）若由已退出的终端实例启动，其下的进程各自对自己负责，TCC 仍显示已授予，扫描却照做，症状是「单跑全过、整包必挂」
+- 同一文件再次执行走缓存（约 7ms），经符号链接执行同样命中 ⇒ 测试替身 MUST NOT 每个用例新写可执行脚本：用仓内固定脚本（`test_support/pm3-trampoline`），行为各异的替身用符号链接指向 `sourcing-launcher`，脚本体写在旁边的 `<名字>.body` 里由它 source；MUST NOT 直接写替身路径，会顺着符号链接改掉仓内文件
+
+## Windows 覆盖率
+
+- `std::process::exit`（含 clap 的 `--version`/`--help`/解析失败）直接 `ExitProcess`，不跑 CRT atexit ⇒ 子进程 profraw 不落盘，这些路径在 Windows 门禁里恒为 0 命中；只有 `main` 返回 `ExitCode` 的路径计入
+- `tests/` 的 e2e 多数为 `cfg(unix)` ⇒ Windows 的 frameworks 覆盖率只能靠逐个移植 e2e 补
