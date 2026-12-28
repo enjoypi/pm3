@@ -3,6 +3,7 @@
 ## 发布
 
 - [ ] `install.ps1` 端到端验收：Windows 非管理员账户、`$env:HOME` 指向临时目录跑两遍（首装与升级）
+- [ ] 打标签 `v1.23.0` 发布：须先通过下面的 MXC 沙箱真机验收
 
 ## Windows
 
@@ -10,9 +11,12 @@
   - `cargo nextest run --workspace --run-ignored all` 全过
   - `denied` 含不存在的路径时服务仍能启动
   - 程序启动失败在 1 秒内退出，否则超过 `min_uptime_ms` 而永不熔断
+  - `pm3 stop` 受限服务不报错；若 `taskkill` 与 job 终止竞争而返回非零，改 `adapters/src/process/kill_signaler.rs`：非零时复查进程，已消失即算成功
   - 连续升级两次均成功，在跑的受限服务 pid 不变
   - 注销后重新登录，受限服务由计划任务拉起
   - release 构建输出的遥测 provider 定义无路由组
+- [ ] 实测 mxc-sdk 给 Windows release 构建增加的编译时间与体积
+- [ ] 确认 CI 的 `windows-latest`（Windows Server）能否用 ProcessContainer；能则去掉 `frameworks/tests/sandbox_windows.rs` 的 `#[ignore]`，并同步根 `AGENTS.md`
 - [ ] `pm3.search_path` 的默认值用 `:` 分隔，查找时又不补 `.exe` ⇒ 裸程序名找不到，`script` 只能写绝对路径
 
 ## 覆盖率（按平台）
