@@ -22,6 +22,7 @@ irm https://raw.githubusercontent.com/enjoypi/pm3/main/install.ps1 | iex
 
 - Linux：安装 `bubblewrap`。Ubuntu 24.04+ 还需给 `/usr/bin/bwrap` 加带 `userns,` 的 AppArmor profile（`/etc/apparmor.d/bwrap`，`flags=(unconfined)`），再执行 `sudo apparmor_parser -r /etc/apparmor.d/bwrap`
 - macOS：要看到失败通知，在「系统设置 → 通知 → 脚本编辑器」允许通知，并把「显示预览」设为「始终」
+- Windows：沙箱用系统自带的 ProcessContainer，须 Windows 11 26100.9550 / 26200.9550 或更高；更早的系统只能用 `danger-full-access`。自行编译须克隆仓库后在仓内执行 `cargo +stable build --release -p frameworks`；`cargo install --git` 不读仓内配置，产物会向微软上报沙箱遥测
 
 ## 命令
 
@@ -91,7 +92,7 @@ apps:
 
 - `${PM3_SERVICE_CWD}`：替换为该服务的工作目录
 - `sandbox.mode`：`workspace-write`（默认）、`read-only` 或 `danger-full-access`（关闭沙箱，用于 sshd 等自带沙箱的程序）
-- `sandbox.read`：`minimal`（默认，只读系统目录、程序自身与工作目录）或 `full`
+- `sandbox.read`：`minimal`（默认，只读系统目录、程序自身与工作目录）或 `full`（Windows 不支持）
 - `sandbox.listen`：只监听本机的 TCP 端口，仅 macOS；须保持 `network: false`，且程序应自行绑定 `127.0.0.1`
 - `liveness_tcp`：在线期间持续探测，连续失败次数达到 `pm3.liveness_failure_threshold` 即重启
 - 重启策略：`min_uptime_ms`、`max_restarts`、`restart_delay_ms`、`max_restart_delay_ms`（退避上限，默认 15000；`restart_delay_ms: 0` 为不退避）
@@ -102,6 +103,15 @@ apps:
 ### 沙箱默认可写目录
 
 `workspace-write` 默认可写：工作目录、daemon 的 `$TMPDIR`（落在 pm3 自身目录内时不给），再加 `writable_roots`。日志目录不可写，日志由 daemon 打开后交给服务。`$TMPDIR` 由同一用户的全部服务共享，私密文件写工作目录。
+
+### Windows 沙箱差异
+
+- 不支持 `sandbox.listen` 与 `read: full`；服务要监听端口须设 `network: true`，这会放开全部网络
+- 程序须为本机盘符下的绝对路径，不支持网络共享；`.bat`、`.cmd` 须写成 `cmd.exe` 加参数 `/c`
+- 程序同目录的 DLL 与资源不会自动可读，须把该目录写进 `readable_roots`
+- `.env` 未声明 `TEMP`、`TMP` 时，两者指向 `<工作目录>\.tmp`；`read-only` 服务没有临时目录
+- 主进程退出后，它留下的后台子进程一并终止
+- 每个受限服务另有一个 pm3 进程看护，内存计入该服务的 `max_memory`
 
 ### cron 随机语法
 

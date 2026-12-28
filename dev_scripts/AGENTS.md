@@ -7,6 +7,8 @@
 - `reap.ts`：回收残留进程
 - `monitor.ts`、`bench.ts`
 
+`just typecheck` 报 `Cannot find type definition file for 'bun'` 是缺 `node_modules` ⇒ 先执行 `bun install --frozen-lockfile`
+
 ## 覆盖率门禁
 
 - 门禁是 `just cov`：非测试代码先 line 与 branch MUST 100%，再 region MUST 100%；有 line/branch 缺口时只报它们

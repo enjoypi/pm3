@@ -51,7 +51,7 @@ pub struct Cli {
 }
 
 #[cfg_attr(
-    not(target_os = "macos"),
+    not(any(target_os = "macos", windows)),
     expect(
         clippy::large_enum_variant,
         reason = "start carries the whole inline declaration once per CLI invocation"
@@ -175,17 +175,38 @@ pub enum Commands {
         hide = true,
         about = "Become PROGRAM with the given macOS spawn attributes"
     )]
-    Disclaim {
-        #[arg(long, default_value_t = crate::disclaim::DISCLAIM)]
-        disclaim: std::ffi::c_int,
-        #[arg(long, default_value_t = crate::disclaim::INHERIT)]
-        process_type: std::ffi::c_int,
-        #[arg(long, default_value_t = crate::disclaim::NO_CLAMP)]
-        qos_clamp: u64,
-        program: std::ffi::OsString,
-        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-        args: Vec<std::ffi::OsString>,
-    },
+    Disclaim(DisclaimArgs),
+
+    #[cfg(windows)]
+    #[command(
+        name = "__sandbox",
+        hide = true,
+        about = "Run PROGRAM inside the Windows sandbox and exit with its code"
+    )]
+    Sandbox(SandboxArgs),
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Debug, Args)]
+pub struct DisclaimArgs {
+    #[arg(long, default_value_t = crate::disclaim::DISCLAIM)]
+    pub disclaim: std::ffi::c_int,
+    #[arg(long, default_value_t = crate::disclaim::INHERIT)]
+    pub process_type: std::ffi::c_int,
+    #[arg(long, default_value_t = crate::disclaim::NO_CLAMP)]
+    pub qos_clamp: u64,
+    pub program: std::ffi::OsString,
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    pub args: Vec<std::ffi::OsString>,
+}
+
+#[cfg(windows)]
+#[derive(Debug, Args)]
+pub struct SandboxArgs {
+    pub policy: String,
+    pub program: String,
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    pub args: Vec<String>,
 }
 
 #[expect(
@@ -362,25 +383,29 @@ pub async fn execute(cli: Cli) -> Result<Option<String>> {
             Ok(None)
         }
         #[cfg(target_os = "macos")]
-        Commands::Disclaim {
-            disclaim,
-            process_type,
-            qos_clamp,
-            program,
-            args,
-        } => Err(Error::Disclaim {
-            source: crate::disclaim::exec_disclaimed(
-                &program,
-                &args,
-                crate::disclaim::SpawnTraits {
-                    disclaim,
-                    process_type,
-                    qos_clamp,
-                },
-            ),
-            program,
-        }),
+        Commands::Disclaim(args) => Err(run_disclaimed(args)),
+        #[cfg(windows)]
+        Commands::Sandbox(args) => run_sandboxed(&args),
     }
+}
+
+#[cfg(target_os = "macos")]
+fn run_disclaimed(target: DisclaimArgs) -> Error {
+    let traits = crate::disclaim::SpawnTraits {
+        disclaim: target.disclaim,
+        process_type: target.process_type,
+        qos_clamp: target.qos_clamp,
+    };
+    Error::Disclaim {
+        source: crate::disclaim::exec_disclaimed(&target.program, &target.args, traits),
+        program: target.program,
+    }
+}
+
+#[cfg(windows)]
+fn run_sandboxed(target: &SandboxArgs) -> Result<Option<String>> {
+    let code = adapters::run_confined(&target.policy, &target.program, &target.args)?;
+    std::process::exit(code)
 }
 
 fn print_completion(shell: clap_complete::Shell) {

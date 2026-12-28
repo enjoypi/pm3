@@ -31,4 +31,5 @@ tower = { workspace = true }
 rustix = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
+mxc-sdk = { workspace = true }
 sysinfo = { workspace = true }

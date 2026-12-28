@@ -5,11 +5,13 @@ use crate::process_records::sandbox_policy;
 
 const BWRAP_PROGRAM: &str = "bwrap";
 const SEATBELT_PROGRAM: &str = "/usr/bin/sandbox-exec";
+const MXC_PROGRAM: &str = "C:/pm3/pm3.exe";
 
 const fn program_of(backend: SandboxBackend) -> &'static str {
     match backend {
         SandboxBackend::Seatbelt => SEATBELT_PROGRAM,
         SandboxBackend::Bwrap => BWRAP_PROGRAM,
+        SandboxBackend::Mxc => MXC_PROGRAM,
     }
 }
 
@@ -185,5 +187,41 @@ fn a_seatbelt_backend_opens_the_listen_ports() {
             .any(|arg| arg.contains("localhost:8089")),
         "got: {:?}",
         wrapped.args
+    );
+}
+
+#[test]
+fn an_mxc_backend_refuses_a_program_that_is_not_there() {
+    let sandbox = wrapper(Some(host(SandboxBackend::Mxc)));
+    let missing = "/nonexistent/server.exe".to_string();
+    let err = sandbox
+        .wrap(
+            "api",
+            &policy(SandboxMode::WorkspaceWrite, &[]),
+            &missing,
+            &[],
+        )
+        .unwrap_err();
+    assert!(
+        matches!(err, SandboxError::ProgramUnavailable { ref app, ref program } if app == "api" && *program == missing),
+        "got: {err}"
+    );
+}
+
+#[test]
+fn an_mxc_backend_reports_the_policy_it_cannot_enforce() {
+    let sandbox = wrapper(Some(host(SandboxBackend::Mxc)));
+    let program = std::env::current_exe().expect("the test binary");
+    let err = sandbox
+        .wrap(
+            "api",
+            &policy(SandboxMode::WorkspaceWrite, &[]),
+            &program.to_string_lossy(),
+            &[],
+        )
+        .unwrap_err();
+    assert!(
+        matches!(err, SandboxError::FullReadUnsupported { ref app } if app == "api"),
+        "got: {err}"
     );
 }

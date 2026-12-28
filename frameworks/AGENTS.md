@@ -21,6 +21,12 @@
 - 观测读 `proc_pidinfo` 的 `pti_priority`/`pth_priority`（`getpriority` 恒为 0）。刚 fork 的子进程 `pti_priority` 先读到 31，约百毫秒内才落到夹紧后的档位 ⇒ 断言 MUST 轮询到稳定值（`tests/priority.rs` 的 `settled_priority`）
 - e2e MUST NOT 用 `taskpolicy` 模拟后台父进程：它设的 ext darwinbg 无法解除
 
+## Windows 沙箱跳板
+
+- 每个受限服务由常驻的 `pm3 __sandbox` 看护（原因见 `adapters/AGENTS.md` 的「沙箱」），pm3 记录、停止、采样的都是跳板的 pid
+- 退出码 MUST 用 `std::process::exit` 透传：`ExitCode` 只有 8 位，Windows 退出码是 32 位
+- 启动失败由跳板写进服务的错误日志并以非零码退出，走既有退避与熔断；`program` 不可执行则在 `SandboxCommandWrapper::wrap` 同步拒绝，保住「批量启动半成功即回滚」
+
 ## 测试替身脚本
 
 - macOS 首次执行新建的 shebang 脚本会被内核挂在 `_dyld_start`，等 `syspolicyd` 做 Gatekeeper 扫描（日志 `GK performScan`）：单次约 0.5–0.8 秒，并发 8 个时排队到约 3 秒 ⇒ 5 秒预算的用例成片超时

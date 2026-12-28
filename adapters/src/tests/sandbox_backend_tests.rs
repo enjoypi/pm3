@@ -4,6 +4,7 @@ fn programs() -> SandboxProgramSet {
     SandboxProgramSet {
         seatbelt: "/usr/bin/sandbox-exec".to_string(),
         bwrap: "bwrap".to_string(),
+        mxc: "C:/pm3/pm3.exe".to_string(),
     }
 }
 
@@ -21,7 +22,12 @@ fn bwrap_runs_the_program_the_config_names() {
 }
 
 #[test]
-fn the_program_set_reads_both_backends_from_the_config() {
+fn mxc_runs_pm3_itself() {
+    assert_eq!(programs().program(SandboxBackend::Mxc), "C:/pm3/pm3.exe");
+}
+
+#[test]
+fn the_program_set_reads_the_config_and_keeps_its_own_program() {
     let sandbox = crate::config::SandboxConfig {
         mode: "workspace-write".to_string(),
         read: "minimal".to_string(),
@@ -31,9 +37,10 @@ fn the_program_set_reads_both_backends_from_the_config() {
         minimal_read_roots: vec!["/usr".to_string()],
         forbidden_writable_roots: Vec::new(),
     };
-    let set = SandboxProgramSet::from_config(&sandbox);
+    let set = SandboxProgramSet::from_config(&sandbox, "/opt/pm3".to_string());
     assert_eq!(set.seatbelt, "/opt/sandbox-exec");
     assert_eq!(set.bwrap, "/opt/bwrap");
+    assert_eq!(set.mxc, "/opt/pm3");
 }
 
 #[test]
@@ -65,6 +72,7 @@ fn an_installed_backend_resolves_to_the_program_on_the_search_path() {
     let set = SandboxProgramSet {
         seatbelt: String::new(),
         bwrap: name,
+        mxc: String::new(),
     };
     let search = dir.path().to_string_lossy().into_owned();
     assert_eq!(

@@ -43,7 +43,7 @@ async fn a_replacement_moves_the_running_binary_aside() {
         "new binary"
     );
     assert_eq!(
-        std::fs::read_to_string(retired_path(&destination)).expect("retired copy"),
+        std::fs::read_to_string(retired_path(&destination, 0)).expect("retired copy"),
         "old binary"
     );
 }
@@ -53,23 +53,52 @@ async fn a_replacement_clears_the_copy_an_earlier_one_retired() {
     let install = install();
     let destination = install.destination("pm3.exe");
     std::fs::write(&destination, "old binary").expect("write destination");
-    std::fs::write(retired_path(&destination), "older binary").expect("write retired");
+    std::fs::write(retired_path(&destination, 0), "older binary").expect("write retired");
     replace_binary(&install.source, &destination)
         .await
         .expect("the replacement succeeds");
     assert_eq!(
-        std::fs::read_to_string(retired_path(&destination)).expect("retired copy"),
+        std::fs::read_to_string(retired_path(&destination, 0)).expect("retired copy"),
         "old binary"
     );
 }
 
 #[tokio::test]
-async fn a_retired_slot_pm3_cannot_clear_stops_the_replacement() {
+async fn a_retired_copy_still_in_use_leaves_the_next_slot_for_the_replacement() {
     let install = install();
     let destination = install.destination("pm3.exe");
-    std::fs::create_dir(retired_path(&destination)).expect("a directory occupies the slot");
-    let error = install.replace(&destination).await;
-    assert!(error.contains(".retired"), "got: {error}");
+    std::fs::write(&destination, "old binary").expect("write destination");
+    let busy = retired_path(&destination, 0);
+    std::fs::write(&busy, "older binary").expect("write retired");
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(NO_SHARING)
+        .open(&busy)
+        .expect("hold the retired copy");
+    replace_binary(&install.source, &destination)
+        .await
+        .expect("a busy retired copy must not block the upgrade");
+    drop(held);
+    assert_eq!(
+        std::fs::read_to_string(retired_path(&destination, 1)).expect("retired copy"),
+        "old binary"
+    );
+}
+
+#[tokio::test]
+async fn a_replacement_that_cannot_land_puts_the_old_binary_back() {
+    let install = install();
+    let destination = install.destination("pm3.exe");
+    std::fs::write(&destination, "old binary").expect("write destination");
+    let error = swap_in(&install.destination("missing"), &destination)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.starts_with("cannot replace '"), "got: {error}");
+    assert_eq!(
+        std::fs::read_to_string(&destination).expect("destination"),
+        "old binary"
+    );
 }
 
 #[tokio::test]
@@ -113,14 +142,18 @@ async fn a_destination_occupied_by_a_directory_is_moved_aside() {
     replace_binary(&install.source, &destination)
         .await
         .expect("the replacement succeeds");
-    assert!(retired_path(&destination).is_dir());
+    assert!(retired_path(&destination, 0).is_dir());
 }
 
 #[test]
 fn a_retired_path_sits_next_to_the_destination() {
     assert_eq!(
-        retired_path(Path::new(r"C:\pm3\pm3.exe")),
+        retired_path(Path::new(r"C:\pm3\pm3.exe"), 0),
         PathBuf::from(r"C:\pm3\pm3.exe.retired")
+    );
+    assert_eq!(
+        retired_path(Path::new(r"C:\pm3\pm3.exe"), 2),
+        PathBuf::from(r"C:\pm3\pm3.exe.retired.2")
     );
 }
 

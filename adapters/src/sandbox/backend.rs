@@ -4,12 +4,14 @@ use crate::{config::SandboxConfig, program::resolve_executable};
 pub struct SandboxProgramSet {
     pub seatbelt: String,
     pub bwrap: String,
+    pub mxc: String,
 }
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum SandboxBackend {
     Seatbelt,
     Bwrap,
+    Mxc,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -20,10 +22,11 @@ pub struct HostSandbox {
 
 impl SandboxProgramSet {
     #[must_use]
-    pub fn from_config(sandbox: &SandboxConfig) -> Self {
+    pub fn from_config(sandbox: &SandboxConfig, own_program: String) -> Self {
         Self {
             seatbelt: sandbox.seatbelt_program.clone(),
             bwrap: sandbox.bwrap_program.clone(),
+            mxc: own_program,
         }
     }
 
@@ -32,6 +35,7 @@ impl SandboxProgramSet {
         match backend {
             SandboxBackend::Seatbelt => &self.seatbelt,
             SandboxBackend::Bwrap => &self.bwrap,
+            SandboxBackend::Mxc => &self.mxc,
         }
     }
 }

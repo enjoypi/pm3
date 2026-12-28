@@ -4,10 +4,10 @@ fn programs() -> SandboxProgramSet {
     SandboxProgramSet {
         seatbelt: "/usr/bin/sandbox-exec".to_string(),
         bwrap: "bwrap".to_string(),
+        mxc: "C:/Windows/System32/cmd.exe".to_string(),
     }
 }
 
-#[cfg(unix)]
 fn found(backend: SandboxBackend) -> HostSandbox {
     HostSandbox {
         backend,
@@ -15,19 +15,16 @@ fn found(backend: SandboxBackend) -> HostSandbox {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn a_present_backend_is_selected() {
     assert!(probe_backend(&|backend| Some(found(backend))).is_some());
 }
 
-#[cfg(unix)]
 #[test]
 fn no_backend_is_selected_when_none_is_installed() {
     assert!(probe_backend(&|_backend| None).is_none());
 }
 
-#[cfg(unix)]
 #[test]
 fn a_resolved_backend_carries_the_absolute_program_path() {
     let host = probe_backend(&|backend| {
@@ -55,6 +52,9 @@ fn the_host_offers_a_usable_sandbox_backend() {
 
 #[cfg(windows)]
 #[test]
-fn windows_offers_no_sandbox_backend() {
-    assert!(detect_host_backend(&programs(), "C:/Windows/System32").is_none());
+fn windows_offers_a_backend_exactly_when_its_sandbox_is_ready() {
+    assert_eq!(
+        detect_host_backend(&programs(), "C:/Windows/System32").is_some(),
+        adapters::mxc_ready()
+    );
 }

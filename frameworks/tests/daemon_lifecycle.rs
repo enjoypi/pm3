@@ -354,7 +354,7 @@ fn a_signal_windows_cannot_deliver_is_refused_and_term_ends_the_tree() {
 
 #[cfg(windows)]
 #[test]
-fn a_confined_app_is_refused_where_no_sandbox_backend_exists() {
+fn a_confined_app_windows_cannot_confine_is_refused() {
     let home = self::common::home_with("workspace-write", false);
     let cwd = self::common::workspace_of(&home);
     let invocation = self::common::shell_invocation(SLEEPER);
@@ -377,7 +377,7 @@ fn a_confined_app_is_refused_where_no_sandbox_backend_exists() {
         stdout_of(&started)
     );
     assert!(
-        self::common::stderr_of(&started).contains("no usable sandbox backend"),
+        self::common::stderr_of(&started).contains("cannot confine app 'web'"),
         "{}",
         self::common::stderr_of(&started)
     );

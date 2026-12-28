@@ -38,5 +38,6 @@ pm3：带严格沙箱隔离的极简 pm2。同一个二进制既是 CLI 又是�
 ## 构建环境：Windows
 
 - `windows-e2e` 不在 release 的 `needs` 里 ⇒ 红叉不影响产物。CI runner 是管理员 ⇒ 只有非管理员才触发的权限缺陷（如 schtasks 缺 `UserId`）在 CI 上永远绿，MUST 在本机非管理员账户跑一遍才算验证
+- 沙箱 e2e（`frameworks/tests/sandbox_windows.rs`）标了 `#[ignore]`，CI 不跑 ⇒ 改动 Windows 沙箱后 MUST 在 Windows 11 26100.9550 / 26200.9550 或更高的真机上以非管理员账户跑 `cargo nextest run -p frameworks --test sandbox_windows --run-ignored all`
 - Bash hook 的 `env -i` 会剥掉 `PROGRAMDATA`/`TMP`/`TEMP`/`USERNAME` ⇒ rustc 找不到 VS，回退到 Git 自带的 GNU `link`（报 `extra operand`）；`link.exe` 把临时文件写到 `C:\WINDOWS`（LNK1104）；schtasks 的 e2e 拿不到账户 ⇒ cargo 命令 MUST 显式传入这四个变量
 - rustup default host 为 gnu 时，`rust-toolchain.toml` 的 nightly 会解析到 gnu 工具链 ⇒ MUST `rustup set default-host x86_64-pc-windows-msvc`

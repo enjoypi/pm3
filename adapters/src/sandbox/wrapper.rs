@@ -3,8 +3,10 @@ use usecases::{CommandWrapper, SandboxError, SandboxPolicy, WrappedCommand};
 use super::{
     backend::{HostSandbox, SandboxBackend},
     bwrap::bwrap_argv,
+    mxc::mxc_argv,
     seatbelt::seatbelt_argv,
 };
+use crate::{paths::portable_path, program::resolve_executable};
 
 #[derive(Clone, Debug)]
 pub struct SandboxCommandWrapper {
@@ -55,6 +57,13 @@ impl CommandWrapper for SandboxCommandWrapper {
                 program,
                 args,
             )),
+            SandboxBackend::Mxc if resolve_executable(&portable_path(program), None).is_none() => {
+                Err(SandboxError::ProgramUnavailable {
+                    app: app.to_string(),
+                    program: program.to_string(),
+                })
+            }
+            SandboxBackend::Mxc => mxc_argv(&host.program, app, policy, program, args),
         }
     }
 }

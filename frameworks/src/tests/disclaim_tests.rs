@@ -26,19 +26,13 @@ fn unloadable(dir: &Path) -> PathBuf {
 
 fn parsed_traits(argv: &[&str]) -> SpawnTraits {
     let cli = crate::cli::Cli::parse_from(std::iter::once("pm3").chain(argv.iter().copied()));
-    let crate::cli::Commands::Disclaim {
-        disclaim,
-        process_type,
-        qos_clamp,
-        ..
-    } = cli.command
-    else {
+    let crate::cli::Commands::Disclaim(target) = cli.command else {
         panic!("expected the trampoline, got {:?}", cli.command);
     };
     SpawnTraits {
-        disclaim,
-        process_type,
-        qos_clamp,
+        disclaim: target.disclaim,
+        process_type: target.process_type,
+        qos_clamp: target.qos_clamp,
     }
 }
 

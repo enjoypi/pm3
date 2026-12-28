@@ -132,7 +132,7 @@ async fn build_command(spec: &LaunchSpec, stdout: File, stderr: File) -> Command
 }
 
 #[cfg(windows)]
-const WINDOWS_SYSTEM_VARIABLES: [&str; 3] = ["SystemRoot", "windir", "SystemDrive"];
+const WINDOWS_SYSTEM_VARIABLES: [&str; 4] = ["SystemRoot", "windir", "SystemDrive", "LOCALAPPDATA"];
 
 pub fn clean_command(program: &std::ffi::OsStr) -> Command {
     let mut command = Command::new(program);

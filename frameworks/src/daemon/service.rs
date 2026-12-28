@@ -2,7 +2,7 @@ use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 
 use adapters::{
     DaemonHandle, Pm3Paths, SandboxProgramSet, SpecSource, decryptor_env, load_and_parse_config,
-    load_global_env, log_startup_banner, router, warn_misplaced_global_env,
+    load_global_env, log_startup_banner, portable_path, router, warn_misplaced_global_env,
 };
 use tokio::sync::mpsc;
 
@@ -109,13 +109,21 @@ fn unreadable_global_env(error: &adapters::AppsFileError) -> Error {
     }
 }
 
+fn own_program() -> String {
+    portable_path(
+        &std::env::current_exe()
+            .unwrap_or_default()
+            .to_string_lossy(),
+    )
+}
+
 async fn serve_supervised(
     specs: SpecSource,
     paths: &Pm3Paths,
     listener: Pm3Listener,
     shutdown: ShutdownFuture,
 ) -> Result<()> {
-    let sandbox_programs = SandboxProgramSet::from_config(&specs.config.sandbox);
+    let sandbox_programs = SandboxProgramSet::from_config(&specs.config.sandbox, own_program());
     let backend = detect_host_backend(&sandbox_programs, &specs.config.search_path);
     let ports = Arc::new(DaemonPorts::new(
         paths.dump_file.clone(),

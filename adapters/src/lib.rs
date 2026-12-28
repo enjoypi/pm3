@@ -33,6 +33,8 @@ pub use usecases::{
     describe_handover, log_path, settle_start, validate_app_name,
 };
 
+#[cfg(windows)]
+pub use self::sandbox::{MxcLaunchError, mxc_ready, run_confined};
 pub use self::{
     apps_file::{
         AppsFileError, ENV_FILE_SUFFIX, GLOBAL_ENV_STEM, InlineStart, SERVICE_FILE_SUFFIX,

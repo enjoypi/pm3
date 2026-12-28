@@ -143,6 +143,10 @@ pub enum Error {
         source: std::io::Error,
     },
 
+    #[cfg(windows)]
+    #[error(transparent)]
+    Sandbox(#[from] adapters::MxcLaunchError),
+
     #[error(
         "cannot confirm the pm3 daemon (pid {pid}) stopped: '{path}' is still there after {timeout_ms} ms"
     )]

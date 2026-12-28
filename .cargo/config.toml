@@ -1,2 +1,5 @@
 [registries.crates-io]
 protocol = "sparse"
+
+[env]
+MXC_TELEMETRY_COMPONENT_PATH = { value = "", force = true }

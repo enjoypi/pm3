@@ -1,9 +1,16 @@
 pub mod backend;
 pub mod bwrap;
+pub mod mxc;
+#[cfg(windows)]
+mod mxc_launch;
+#[cfg(any(windows, test))]
+mod mxc_plan;
 pub mod seatbelt;
 
 mod wrapper;
 
+#[cfg(windows)]
+pub use self::mxc_launch::{MxcLaunchError, mxc_ready, run_confined};
 pub use self::{
     backend::{HostSandbox, SandboxBackend, SandboxProgramSet},
     wrapper::SandboxCommandWrapper,

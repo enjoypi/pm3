@@ -27,6 +27,13 @@ Controller、Presenter、Gateway、DTO 都在本层；不做业务规则判断�
 - **`logs_dir` MUST NOT 进默认可写根**：日志 fd 由 daemon 打开后交给服务（`tokio_launcher::build_command`），服务无需写目录；给了就能改写、删除别的服务的日志。`$TMPDIR` 保留，同用户服务共享，文档已写明
 - **启动指纹只含字段、不含 sbpl 正文** ⇒ 改 `.sbpl` 后在跑的服务不会自动重启，需手动 `pm3 restart`；指纹里 `network allowed/denied` 与既有字段的拼写 MUST 不变，新字段只在非空时追加到尾部，否则 daemon 交接会重启全部服务（含 sshd）
 - **`nc -z` 连接失败时不带 `-v` 不输出原因** ⇒ e2e 断言沙箱拒绝 MUST 用 `nc -v` 并匹配 `Operation not permitted`；只断言「没连上」在离线或无直连外网的机器上恒真
+- **Windows 的 MXC MUST 经跳板 `pm3 __sandbox` 调用，不得在 daemon 内直接 spawn**：MXC 用 kill-on-close 的 job 管住服务，持有者退出即杀掉服务，daemon 交接会失效
+- **`MxcPolicy` 的字段只增不改，新字段带 serde 默认值**：升级替换二进制后、交接之前，旧 daemon 会用新二进制拉起跳板
+- 跳板 MUST 向 MXC 显式传环境与工作目录：不传环境时 MXC 改用用户默认环境，服务变量全丢；环境缺 `SystemRoot` 或 `LOCALAPPDATA` 时 MXC 拒绝启动
+- 能力探测 MUST 同时要求 `FilesystemDeniedPaths` 与 `IngressHostLoopbackAllow`：后者缺失时 MXC 不报错，服务照常启动但宿主连不上
+- `denied` 路径 MUST NOT 因不存在而丢弃，只有 `readonly` 可以（与 bwrap 的 `--ro-bind-try` 一致）
+- `.cargo/config.toml` 的 `MXC_TELEMETRY_COMPONENT_PATH` MUST 为空：否则 mxc-sdk 的 Windows release 构建会向微软上报，运行时关不掉
+- 在跑的跳板占用 `pm3.exe` ⇒ 升级把旧文件改名为 `.retired`，仍被占用时依次用 `.retired.1`、`.retired.2`，下次升级清理
 
 ## 凭据
 

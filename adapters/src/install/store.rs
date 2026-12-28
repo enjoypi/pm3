@@ -55,31 +55,75 @@ pub async fn replace_binary(source: &Path, destination: &Path) -> Result<(), Ins
     tokio::fs::copy(source, &staged)
         .await
         .map_err(|error| InstallError::replace_io(source, &error))?;
-    #[cfg(windows)]
-    retire_current(destination).await?;
-    tokio::fs::rename(&staged, destination)
+    swap_in(&staged, destination).await
+}
+
+#[cfg(not(windows))]
+async fn swap_in(staged: &Path, destination: &Path) -> Result<(), InstallError> {
+    tokio::fs::rename(staged, destination)
         .await
         .map_err(|error| InstallError::replace_io(destination, &error))
 }
 
 #[cfg(windows)]
-async fn retire_current(destination: &Path) -> Result<(), InstallError> {
-    let retired = retired_path(destination);
-    crate::fs_util::remove_if_present(&retired)
+async fn swap_in(staged: &Path, destination: &Path) -> Result<(), InstallError> {
+    let retired = retire_current(destination).await?;
+    let moved = tokio::fs::rename(staged, destination).await;
+    if let (Err(_), Some(retired)) = (&moved, &retired) {
+        tokio::fs::rename(retired, destination).await.ok();
+    }
+    moved.map_err(|error| InstallError::replace_io(destination, &error))
+}
+
+#[cfg(windows)]
+async fn retire_current(destination: &Path) -> Result<Option<PathBuf>, InstallError> {
+    let occupied = tokio::fs::try_exists(destination)
         .await
-        .map_err(|error| InstallError::replace_io(&retired, &error))?;
-    match tokio::fs::try_exists(destination).await {
-        Ok(true) => tokio::fs::rename(destination, &retired)
-            .await
-            .map_err(|error| InstallError::replace_io(destination, &error)),
-        Ok(false) => Ok(()),
-        Err(error) => Err(InstallError::replace_io(destination, &error)),
+        .map_err(|error| InstallError::replace_io(destination, &error))?;
+    if !occupied {
+        return Ok(None);
+    }
+    clear_retired(destination).await;
+    let retired = free_retired_path(destination).await;
+    tokio::fs::rename(destination, &retired)
+        .await
+        .map_err(|error| InstallError::replace_io(destination, &error))?;
+    Ok(Some(retired))
+}
+
+#[cfg(windows)]
+async fn clear_retired(destination: &Path) {
+    let prefix = retired_path(destination, 0).to_string_lossy().into_owned();
+    let parent = destination.parent().unwrap_or(destination);
+    let Ok(mut entries) = tokio::fs::read_dir(parent).await else {
+        return;
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let path = entry.path();
+        if path.to_string_lossy().starts_with(&prefix) {
+            tokio::fs::remove_file(&path).await.ok();
+        }
     }
 }
 
 #[cfg(windows)]
-fn retired_path(destination: &Path) -> PathBuf {
-    crate::fs_util::with_suffix(destination, RETIRED_SUFFIX)
+async fn free_retired_path(destination: &Path) -> PathBuf {
+    let mut slot = 0;
+    loop {
+        let candidate = retired_path(destination, slot);
+        if !matches!(tokio::fs::try_exists(&candidate).await, Ok(true)) {
+            return candidate;
+        }
+        slot += 1;
+    }
+}
+
+#[cfg(windows)]
+fn retired_path(destination: &Path, slot: u32) -> PathBuf {
+    if slot == 0 {
+        return crate::fs_util::with_suffix(destination, RETIRED_SUFFIX);
+    }
+    crate::fs_util::with_suffix(destination, &format!("{RETIRED_SUFFIX}.{slot}"))
 }
 
 async fn prepare_dir(path: &Path) -> Result<(), InstallError> {

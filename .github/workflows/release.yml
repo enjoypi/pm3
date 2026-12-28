@@ -173,3 +173,4 @@ jobs:
 
             - `/bin/ps` 与 `/bin/kill`（procps）：缺了每次 daemon 重启所有服务都会被判探测失败而驱逐重启
             - Linux 沙箱需要 `bwrap`（bubblewrap）：缺了沙箱模式起不来
+            - Windows 沙箱需要 Windows 11 26100.9550 / 26200.9550 或更高：更早的系统只能用 `danger-full-access`
