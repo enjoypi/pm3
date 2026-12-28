@@ -140,6 +140,7 @@ apps:
 | `pm3.service.cpu_quota_percent` | CPU 配额，仅 Linux，0 为不限 |
 | `pm3.sops_identity_file` | sops 解密身份 |
 | `pm3.timer_recheck_ms` | 定时器按墙钟复核到期的间隔，默认 30000 |
+| `pm3.log_rotate_max_bytes` | 单个服务日志超过此字节数即轮转，只留一份 `.1` 备份；默认配置为 104857600（100 MiB），0 为不轮转 |
 
 ## 文件位置
 

@@ -288,3 +288,10 @@ fn the_embedded_config_spells_out_the_timer_recheck() {
     let cfg = parse_config(&resolved).expect("the embedded config should parse");
     assert_eq!(cfg.pm3.timer_recheck_ms, 30000);
 }
+
+#[test]
+fn the_embedded_config_rotates_service_logs_past_a_hundred_mebibytes() {
+    let resolved = crate::config::substitute_env_vars(crate::DEFAULT_CONFIG).expect("substitute");
+    let cfg = parse_config(&resolved).expect("the embedded config should parse");
+    assert_eq!(cfg.pm3.log_rotate_max_bytes, 100 * 1024 * 1024);
+}
