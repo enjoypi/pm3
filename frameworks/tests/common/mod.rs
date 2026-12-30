@@ -6,6 +6,7 @@
 
 #[cfg(target_os = "macos")]
 pub mod darwin;
+pub mod otlp;
 mod platform;
 #[cfg(unix)]
 #[path = "../../../adapters/test_support/stand_in_fixture_tests.rs"]

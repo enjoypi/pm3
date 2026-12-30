@@ -141,6 +141,17 @@ apps:
 | `pm3.sops_identity_file` | sops 解密身份 |
 | `pm3.timer_recheck_ms` | 定时器按墙钟复核到期的间隔，默认 30000 |
 | `pm3.log_rotate_max_bytes` | 单个服务日志超过此字节数即轮转，只留一份 `.1` 备份；默认配置为 104857600（100 MiB），0 为不轮转 |
+| `telemetry.otlp.endpoint` | 将 daemon 自身日志以 OTLP/HTTP 发往该地址，如 `http://localhost:4318/v1/logs`；默认为空，不发送 |
+| `telemetry.otlp.timeout_ms` | 单批日志的发送总时限，含重试，默认 60000 |
+| `telemetry.otlp.flush_timeout_ms` | daemon 退出时发送剩余日志的时限，默认 2000 |
+
+日志导出（`telemetry.otlp`）：
+
+- 不含 CLI 日志与服务的 stdout、stderr；`pm3.log` 照常写入
+- 接收端不可用时重试，超过 `timeout_ms` 的那批日志不再补发，只留在 `pm3.log`
+- 只支持 `http://`，明文传输；不经代理
+- `OTEL_EXPORTER_OTLP_*` 不生效；`OTEL_RESOURCE_ATTRIBUTES`、`OTEL_BLRP_*` 生效
+- Windows 以强制结束的方式停止 daemon，最后约 1 秒的日志不会发出
 
 ## 文件位置
 

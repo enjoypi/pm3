@@ -87,6 +87,36 @@ fn parse_config_defaults_the_settings_a_config_written_before_them_lacks() {
 }
 
 #[test]
+fn a_config_written_before_the_log_export_keeps_it_off() {
+    let cfg = parse_config(&valid_yaml()).expect("an older config must still start the daemon");
+    assert_eq!(cfg.telemetry.otlp, crate::OtlpConfig::default());
+    assert_eq!(cfg.telemetry.otlp.endpoint, "");
+}
+
+#[test]
+fn a_config_that_only_names_the_endpoint_keeps_the_default_budgets() {
+    let yaml = format!(
+        "{}  otlp:\n    endpoint: \"http://localhost:4318/v1/logs\"\n",
+        valid_yaml()
+    );
+    let otlp = parse_config(&yaml).expect("should parse").telemetry.otlp;
+    assert_eq!(
+        otlp,
+        crate::OtlpConfig {
+            endpoint: "http://localhost:4318/v1/logs".to_string(),
+            ..crate::OtlpConfig::default()
+        }
+    );
+}
+
+#[test]
+fn the_embedded_config_spells_out_the_log_export_defaults() {
+    let cfg = parse_config(crate::DEFAULT_CONFIG).expect("the embedded config should parse");
+    assert!(crate::DEFAULT_CONFIG.contains("  otlp:\n"));
+    assert_eq!(cfg.telemetry.otlp, crate::OtlpConfig::default());
+}
+
+#[test]
 fn the_embedded_config_spells_out_the_notify_defaults() {
     let resolved = crate::config::substitute_env_vars(crate::DEFAULT_CONFIG).expect("substitute");
 

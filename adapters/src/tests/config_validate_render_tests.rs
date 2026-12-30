@@ -377,6 +377,9 @@ fn validate_rejects_a_zero_liveness_threshold() {
 #[path = "config_validate_sandbox_tests.rs"]
 mod sandbox_roots;
 
+#[path = "config_validate_otlp_tests.rs"]
+mod otlp;
+
 #[test]
 fn validate_rejects_a_spec_resolve_concurrency_of_zero() {
     let mut cfg = valid_config();

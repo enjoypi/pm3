@@ -139,6 +139,14 @@ pub enum ConfigError {
 
     #[error("cannot accept telemetry.log_format {0}: must be one of json, pretty")]
     InvalidLogFormat(String),
+
+    #[error(
+        "cannot accept telemetry.otlp.endpoint {0}: must be an http:// url with a host, or be empty to turn the export off"
+    )]
+    InvalidOtlpEndpoint(String),
+
+    #[error("cannot accept {field} 0: must be >= 1")]
+    InvalidOtlpTimeout { field: &'static str },
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -295,6 +303,26 @@ pub struct TelemetryConfig {
     pub service_name: String,
     pub log_level: String,
     pub log_format: String,
+    #[serde(default)]
+    pub otlp: OtlpConfig,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default)]
+pub struct OtlpConfig {
+    pub endpoint: String,
+    pub timeout_ms: u64,
+    pub flush_timeout_ms: u64,
+}
+
+impl Default for OtlpConfig {
+    fn default() -> Self {
+        Self {
+            endpoint: String::new(),
+            timeout_ms: DEFAULT_OTLP_TIMEOUT_MS,
+            flush_timeout_ms: DEFAULT_OTLP_FLUSH_TIMEOUT_MS,
+        }
+    }
 }
 
 pub const DEFAULT_LOG_READ_MAX_BYTES: u64 = 4 * 1024 * 1024;
@@ -307,6 +335,8 @@ pub const DEFAULT_NOTIFY_COOLDOWN_MS: u64 = 3_600_000;
 pub const DEFAULT_OSASCRIPT_PROGRAM: &str = "/usr/bin/osascript";
 pub const DEFAULT_NOTIFY_SEND_PROGRAM: &str = "notify-send";
 pub const DEFAULT_NOTIFY_TITLE: &str = "pm3: {name}";
+pub const DEFAULT_OTLP_TIMEOUT_MS: u64 = 60000;
+pub const DEFAULT_OTLP_FLUSH_TIMEOUT_MS: u64 = 2000;
 pub const DEFAULT_KILL_PATH: &str = "/bin/kill";
 pub const DEFAULT_PS_PATH: &str = "/bin/ps";
 

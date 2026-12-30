@@ -41,8 +41,8 @@ pub use self::{
         SpecSource, decryptor_env, load_global_env, service_file_of, warn_misplaced_global_env,
     },
     config::{
-        AppConfig, DEFAULT_CONFIG, LOG_FORMAT_PRETTY, NotifyConfig, NotifyMessages, Pm3Config,
-        RestartConfig, STOP_SIGNAL_TERM, SandboxConfig, ServiceConfig, TelemetryConfig,
+        AppConfig, DEFAULT_CONFIG, LOG_FORMAT_PRETTY, NotifyConfig, NotifyMessages, OtlpConfig,
+        Pm3Config, RestartConfig, STOP_SIGNAL_TERM, SandboxConfig, ServiceConfig, TelemetryConfig,
         check_config, load_and_parse_config, load_config_file, show_config,
     },
     fs_util::remove_if_present,

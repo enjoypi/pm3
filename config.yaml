@@ -97,3 +97,7 @@ telemetry:
   service_name: "pm3"
   log_level: "info"
   log_format: "json"
+  otlp:
+    endpoint: ""
+    timeout_ms: 60000
+    flush_timeout_ms: 2000

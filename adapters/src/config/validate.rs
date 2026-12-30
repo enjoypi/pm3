@@ -1,7 +1,8 @@
+use axum::http::{Uri, uri::Scheme};
 use usecases::{ReadScope, SandboxMode, is_name_letter};
 
 use super::schema::{
-    AppConfig, ConfigError, LOG_FORMAT_JSON, LOG_FORMAT_PRETTY, Pm3Config,
+    AppConfig, ConfigError, LOG_FORMAT_JSON, LOG_FORMAT_PRETTY, OtlpConfig, Pm3Config,
     RESTART_CONDITION_ALWAYS, RESTART_CONDITION_ON_FAILURE, SandboxConfig, TelemetryConfig,
 };
 #[cfg(test)]
@@ -289,7 +290,30 @@ pub fn validate_telemetry_config(t: &TelemetryConfig) -> Result<(), ConfigError>
     if !VALID_LOG_FORMATS.contains(&t.log_format.as_str()) {
         return Err(ConfigError::InvalidLogFormat(t.log_format.clone()));
     }
+    validate_otlp_config(&t.otlp)
+}
+
+fn validate_otlp_config(otlp: &OtlpConfig) -> Result<(), ConfigError> {
+    if !otlp.endpoint.is_empty() && !is_plain_http_url(&otlp.endpoint) {
+        return Err(ConfigError::InvalidOtlpEndpoint(otlp.endpoint.clone()));
+    }
+    if otlp.timeout_ms < 1 {
+        return Err(ConfigError::InvalidOtlpTimeout {
+            field: "telemetry.otlp.timeout_ms",
+        });
+    }
+    if otlp.flush_timeout_ms < 1 {
+        return Err(ConfigError::InvalidOtlpTimeout {
+            field: "telemetry.otlp.flush_timeout_ms",
+        });
+    }
     Ok(())
+}
+
+fn is_plain_http_url(raw: &str) -> bool {
+    raw.parse::<Uri>().is_ok_and(|url| {
+        url.scheme() == Some(&Scheme::HTTP) && url.host().is_some_and(|host| !host.is_empty())
+    })
 }
 
 #[cfg(test)]

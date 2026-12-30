@@ -26,8 +26,11 @@ const fn demote(_builder: &mut Builder) {}
     clippy::undocumented_unsafe_blocks,
     reason = "pthread_set_qos_class_self_np only changes the calling thread's own QoS class"
 )]
-fn demote_current_thread() {
+pub fn demote_current_thread() {
     unsafe {
         libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_BACKGROUND, 0);
     }
 }
+
+#[cfg(not(target_os = "macos"))]
+pub const fn demote_current_thread() {}

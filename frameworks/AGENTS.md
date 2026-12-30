@@ -27,6 +27,18 @@
 - 退出码 MUST 用 `std::process::exit` 透传：`ExitCode` 只有 8 位，Windows 退出码是 32 位
 - 启动失败由跳板写进服务的错误日志并以非零码退出，走既有退避与熔断；`program` 不可执行则在 `SandboxCommandWrapper::wrap` 同步拒绝，保住「批量启动半成功即回滚」
 
+## OTLP 导出（`telemetry/`）
+
+- 自写 exporter，不用 `opentelemetry-otlp`：它强带 trace 与 metrics 依赖，丢弃连接失败原因与 partial success，且会把 `OTEL_EXPORTER_OTLP_HEADERS` 发出去
+- SDK 的 `internal-logs` MUST 保持关闭：诊断会经 tracing 回灌
+- 全局 subscriber MUST 用 `set_global_default` 安装，不用 `try_init`：后者会装 `log` 桥，debug 级时 ureq 的日志灌进 `pm3.log`
+- Batch 线程由 SDK 创建，`runtime_for` 的 `on_thread_start` 管不到 ⇒ 在 `Shipper::set_resource` 里自降 QoS，该方法恰在此线程上执行
+- 全局 subscriber 持有 provider 的克隆 ⇒ MUST 由 `LogExport` 析构时显式关闭，否则剩余日志不会发出；它 MUST 先于实例锁声明，使锁先释放、再等待发送
+- appender 不设 Timestamp，事件名填成 `event 文件:行` ⇒ 编码前取 ObservedTimestamp 补上，并清空事件名
+- `timeout_ms` 默认 60 秒而非规范的 10 秒：Collector 可能由 pm3 自己拉起，开机时实测最慢 41 秒就绪
+- 导出线程自身的日志只进 `pm3.log`（SDK 抑制），不成回环；它也不落到用例的 `with_default` ⇒ 断言告警次数 MUST 在测试线程直接调 `export`
+- 与规范的偏离：不支持 https、压缩、自定义 headers；不读 `OTEL_EXPORTER_OTLP_*`；错误文本用 `reason` 而非 `exception.message`；队列满（2048 条）时的丢弃不告警（SDK 不公开计数）
+
 ## 测试替身脚本
 
 - macOS 首次执行新建的 shebang 脚本会被内核挂在 `_dyld_start`，等 `syspolicyd` 做 Gatekeeper 扫描（日志 `GK performScan`）：单次约 0.5–0.8 秒，并发 8 个时排队到约 3 秒 ⇒ 5 秒预算的用例成片超时

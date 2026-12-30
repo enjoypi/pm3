@@ -20,7 +20,7 @@ use crate::{
     sandbox_probe::detect_host_backend,
     server::serve_listener,
     signal::{ShutdownSignals, SignalRegisterError},
-    telemetry::{LogSink, init_telemetry},
+    telemetry::init_daemon_telemetry,
 };
 
 type ShutdownFuture = Pin<Box<dyn Future<Output = ()> + Send>>;
@@ -41,7 +41,7 @@ async fn run_daemon_with_signals(
 
 pub async fn run_daemon_with_shutdown(config_path: &str, shutdown: ShutdownFuture) -> Result<()> {
     let config = load_and_parse_config(config_path)?;
-    init_telemetry(&config.telemetry, LogSink::Stdout);
+    let _export = init_daemon_telemetry(&config.telemetry);
     #[cfg(unix)]
     require_host_tools(&config.pm3)?;
     #[cfg(unix)]

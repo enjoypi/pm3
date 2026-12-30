@@ -11,7 +11,9 @@ use std::time::Instant;
 use self::common::{
     Home, PROBE_INTERVAL, READY_BUDGET, app_log, daemon_pid,
     darwin::{BACKGROUND_BAND, STANDARD_BAND, base_priority, thread_priorities},
-    home_with, shutdown_daemon, start_ok, wait_for_log, workspace_of, write_apps,
+    home_with,
+    otlp::{collector::Collector, export_to},
+    shutdown_daemon, start_ok, wait_for_log, workspace_of, write_apps,
 };
 
 const FAMILY: &str = "sleep 30 & echo child=$!; echo pid=$$; wait";
@@ -116,10 +118,13 @@ fn a_confined_app_can_run_at_interactive_priority() {
 #[test]
 fn the_daemon_runs_every_thread_in_the_background() {
     let home = home_with("danger-full-access", false);
+    let collector = Collector::accepting();
+    export_to(&home, &collector.endpoint);
     let cwd = workspace_of(&home);
     let apps = family_app(&cwd, "snappy", "interactive");
     start_ok(&home, &write_apps(&home, &format!("apps:\n{apps}")));
 
+    collector.next_delivery();
     let daemon = libc::pid_t::try_from(daemon_pid(&home)).expect("a pid fits");
     let threads = thread_priorities(daemon);
     assert!(threads.len() > 1, "{threads:?}");
