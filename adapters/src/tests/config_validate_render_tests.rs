@@ -377,9 +377,6 @@ fn validate_rejects_a_zero_liveness_threshold() {
 #[path = "config_validate_sandbox_tests.rs"]
 mod sandbox_roots;
 
-#[path = "config_validate_otlp_tests.rs"]
-mod otlp;
-
 #[test]
 fn validate_rejects_a_spec_resolve_concurrency_of_zero() {
     let mut cfg = valid_config();
@@ -404,4 +401,23 @@ fn validate_rejects_a_timer_recheck_of_zero() {
         err.to_string(),
         "cannot accept pm3.timer_recheck_ms 0: must be >= 1"
     );
+}
+
+#[test]
+fn validate_rejects_an_http_method_that_is_not_a_token() {
+    let mut cfg = valid_config();
+    cfg.telemetry.http_known_methods = vec!["GET".to_string(), "NOT OK".to_string()];
+    let err = validate_config(&cfg).unwrap_err();
+    assert!(
+        matches!(&err, ConfigError::InvalidHttpMethod(refused) if refused == "NOT OK"),
+        "got: {err}"
+    );
+}
+
+#[test]
+fn validate_reports_a_refused_otlp_option() {
+    let mut cfg = valid_config();
+    cfg.telemetry.otlp.protocol = "grpc".to_string();
+    let err = validate_config(&cfg).unwrap_err();
+    assert!(matches!(err, ConfigError::Otlp(_)), "got: {err}");
 }

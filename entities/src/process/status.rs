@@ -8,6 +8,14 @@ pub enum ProcessStatus {
 }
 
 impl ProcessStatus {
+    pub const ALL: [Self; 5] = [
+        Self::Launching,
+        Self::Online,
+        Self::Stopping,
+        Self::Stopped,
+        Self::Errored,
+    ];
+
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {

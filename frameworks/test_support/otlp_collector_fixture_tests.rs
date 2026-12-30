@@ -1,25 +1,48 @@
 use std::{
-    io::{Read as _, Write as _},
+    fmt::Write as _,
+    io::{Read, Write},
     net::{TcpListener, TcpStream},
-    sync::mpsc::{Receiver, Sender, channel},
+    sync::{Arc, Condvar, Mutex},
     time::Duration,
 };
 
 use opentelemetry_proto::tonic::{
-    collector::logs::v1::ExportLogsServiceRequest,
+    collector::{
+        logs::v1::ExportLogsServiceRequest, metrics::v1::ExportMetricsServiceRequest,
+        trace::v1::ExportTraceServiceRequest,
+    },
     common::v1::{AnyValue, KeyValue, any_value::Value},
     logs::v1::{LogRecord, ResourceLogs},
+    metrics::v1::{Metric, ResourceMetrics},
+    trace::v1::{ResourceSpans, Span},
 };
 use prost::Message as _;
+
+pub const LOGS_PATH: &str = "/v1/logs";
+pub const TRACES_PATH: &str = "/v1/traces";
+pub const METRICS_PATH: &str = "/v1/metrics";
 
 const DELIVERY_BUDGET: Duration = Duration::from_secs(20);
 const HEAD_END: &[u8] = b"\r\n\r\n";
 
-pub struct Collector {
-    pub endpoint: String,
-    pub deliveries: Receiver<Delivery>,
+pub trait Connection: Read + Write {}
+
+impl<T: Read + Write> Connection for T {}
+
+pub type Greeter = Box<dyn Fn(TcpStream) -> Box<dyn Connection> + Send>;
+
+#[derive(Default)]
+pub struct Inbox {
+    deliveries: Mutex<Vec<Delivery>>,
+    arrived: Condvar,
 }
 
+pub struct Collector {
+    pub endpoint: String,
+    pub inbox: Arc<Inbox>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Delivery {
     pub head: String,
     pub body: Vec<u8>,
@@ -27,36 +50,121 @@ pub struct Delivery {
 
 impl Collector {
     pub fn answering(replies: Vec<Vec<u8>>) -> Self {
+        Self::greeting("http", Box::new(|stream| Box::new(stream)), replies)
+    }
+
+    pub fn greeting(scheme: &str, greet: Greeter, replies: Vec<Vec<u8>>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind the collector");
-        let endpoint = endpoint_of(&listener);
-        let (sender, deliveries) = channel();
-        std::thread::spawn(move || serve(&listener, &replies, &sender));
+        let port = listener.local_addr().expect("local address").port();
+        let inbox = Arc::new(Inbox::default());
+        let filled = Arc::clone(&inbox);
+        std::thread::spawn(move || serve(&listener, &greet, &replies, &filled));
         Self {
-            endpoint,
-            deliveries,
+            endpoint: format!("{scheme}://127.0.0.1:{port}"),
+            inbox,
         }
     }
 
     pub fn accepting() -> Self {
-        Self::answering(vec![reply("200 OK", "", &[])])
+        Self::answering(vec![accepted()])
     }
 
-    pub fn next_delivery(&self) -> Delivery {
-        self.deliveries
-            .recv_timeout(DELIVERY_BUDGET)
-            .expect("the collector should have received a batch")
+    pub fn find<T>(&self, wanted: impl Fn(&[Delivery]) -> Option<T>) -> T {
+        let mut found = None;
+        let settled = self.inbox.arrived.wait_timeout_while(
+            self.inbox.deliveries.lock().expect("the inbox"),
+            DELIVERY_BUDGET,
+            |deliveries| {
+                found = wanted(deliveries);
+                found.is_none()
+            },
+        );
+        drop(settled);
+        found.unwrap_or_else(|| panic!("the collector never got it: {:?}", self.deliveries()))
     }
 
-    pub fn is_idle(&self) -> bool {
-        self.deliveries.try_recv().is_err()
+    pub fn first(&self, count: usize) -> Vec<Delivery> {
+        self.find(|deliveries| deliveries.get(..count).map(<[Delivery]>::to_vec))
+    }
+
+    pub fn deliveries(&self) -> Vec<Delivery> {
+        self.inbox.deliveries.lock().expect("the inbox").clone()
+    }
+
+    pub fn find_log(&self, wanted: impl Fn(&LogRecord) -> bool) -> LogRecord {
+        self.find(|deliveries| {
+            deliveries
+                .iter()
+                .flat_map(Delivery::records)
+                .find(|record| wanted(record))
+        })
+    }
+
+    pub fn find_span(&self, wanted: impl Fn(&Span) -> bool) -> Span {
+        self.find(|deliveries| {
+            deliveries
+                .iter()
+                .flat_map(Delivery::spans)
+                .find(|span| wanted(span))
+        })
+    }
+
+    pub fn find_metric(&self, wanted: impl Fn(&Metric) -> bool) -> Metric {
+        self.find(|deliveries| {
+            deliveries
+                .iter()
+                .flat_map(Delivery::metrics)
+                .find(|metric| wanted(metric))
+        })
     }
 }
 
 impl Delivery {
+    pub fn path(&self) -> &str {
+        self.head.split(' ').nth(1).expect("a request target")
+    }
+
+    pub fn header(&self, wanted: &str) -> Option<String> {
+        self.head
+            .lines()
+            .filter_map(|line| line.split_once(':'))
+            .find(|(name, _value)| name.eq_ignore_ascii_case(wanted))
+            .map(|(_name, value)| value.trim().to_string())
+    }
+
+    pub fn payload(&self) -> Vec<u8> {
+        if self.header("content-encoding").as_deref() != Some("gzip") {
+            return self.body.clone();
+        }
+        let mut plain = Vec::new();
+        flate2::read::GzDecoder::new(self.body.as_slice())
+            .read_to_end(&mut plain)
+            .expect("a gzip body");
+        plain
+    }
+
     pub fn resource_logs(&self) -> Vec<ResourceLogs> {
-        ExportLogsServiceRequest::decode(self.body.as_slice())
-            .expect("the body is an otlp logs request")
-            .resource_logs
+        self.payload_on(LOGS_PATH).map_or_else(Vec::new, |body| {
+            ExportLogsServiceRequest::decode(body.as_slice())
+                .expect("the body is an otlp logs request")
+                .resource_logs
+        })
+    }
+
+    pub fn resource_spans(&self) -> Vec<ResourceSpans> {
+        self.payload_on(TRACES_PATH).map_or_else(Vec::new, |body| {
+            ExportTraceServiceRequest::decode(body.as_slice())
+                .expect("the body is an otlp trace request")
+                .resource_spans
+        })
+    }
+
+    pub fn resource_metrics(&self) -> Vec<ResourceMetrics> {
+        self.payload_on(METRICS_PATH).map_or_else(Vec::new, |body| {
+            ExportMetricsServiceRequest::decode(body.as_slice())
+                .expect("the body is an otlp metrics request")
+                .resource_metrics
+        })
     }
 
     pub fn records(&self) -> Vec<LogRecord> {
@@ -66,20 +174,66 @@ impl Delivery {
             .flat_map(|scope| scope.log_records)
             .collect()
     }
+
+    pub fn spans(&self) -> Vec<Span> {
+        self.resource_spans()
+            .into_iter()
+            .flat_map(|spans| spans.scope_spans)
+            .flat_map(|scope| scope.spans)
+            .collect()
+    }
+
+    pub fn metrics(&self) -> Vec<Metric> {
+        self.resource_metrics()
+            .into_iter()
+            .flat_map(|metrics| metrics.scope_metrics)
+            .flat_map(|scope| scope.metrics)
+            .collect()
+    }
+
+    fn payload_on(&self, path: &str) -> Option<Vec<u8>> {
+        (self.path() == path).then(|| self.payload())
+    }
 }
 
-pub fn text_of(attributes: &[KeyValue], key: &str) -> Option<String> {
+pub fn value_of(attributes: &[KeyValue], key: &str) -> Option<Value> {
     attributes
         .iter()
         .find(|attribute| attribute.key == key)
-        .and_then(|attribute| string_of(attribute.value.as_ref()))
+        .and_then(|attribute| attribute.value.as_ref())
+        .and_then(|any| any.value.clone())
+}
+
+pub fn text_of(attributes: &[KeyValue], key: &str) -> Option<String> {
+    match value_of(attributes, key) {
+        Some(Value::StringValue(text)) => Some(text),
+        _ => None,
+    }
+}
+
+pub fn int_of(attributes: &[KeyValue], key: &str) -> Option<i64> {
+    match value_of(attributes, key) {
+        Some(Value::IntValue(number)) => Some(number),
+        _ => None,
+    }
 }
 
 pub fn string_of(value: Option<&AnyValue>) -> Option<String> {
-    if let Some(Value::StringValue(text)) = value.and_then(|any| any.value.as_ref()) {
-        return Some(text.clone());
+    match value.and_then(|any| any.value.as_ref()) {
+        Some(Value::StringValue(text)) => Some(text.clone()),
+        _ => None,
     }
-    None
+}
+
+pub fn hex(id: &[u8]) -> String {
+    id.iter().fold(String::new(), |mut hex, byte| {
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    })
+}
+
+pub fn accepted() -> Vec<u8> {
+    reply("200 OK", "", &[])
 }
 
 pub fn reply(status: &str, headers: &str, body: &[u8]) -> Vec<u8> {
@@ -90,31 +244,31 @@ pub fn reply(status: &str, headers: &str, body: &[u8]) -> Vec<u8> {
     [head.as_bytes(), body].concat()
 }
 
-pub fn endpoint_of(listener: &TcpListener) -> String {
-    let port = listener.local_addr().expect("local address").port();
-    format!("http://127.0.0.1:{port}/v1/logs")
-}
-
 pub fn closed_endpoint() -> String {
-    endpoint_of(&TcpListener::bind("127.0.0.1:0").expect("reserve a port"))
+    let listener = TcpListener::bind("127.0.0.1:0").expect("reserve a port");
+    let port = listener.local_addr().expect("local address").port();
+    format!("http://127.0.0.1:{port}")
 }
 
-fn serve(listener: &TcpListener, replies: &[Vec<u8>], sender: &Sender<Delivery>) {
+fn serve(listener: &TcpListener, greet: &Greeter, replies: &[Vec<u8>], inbox: &Inbox) {
     let mut turn = 0;
-    while let Ok((mut stream, _peer)) = listener.accept() {
-        let Some(delivery) = read_delivery(&mut stream) else {
+    while let Ok((stream, _peer)) = listener.accept() {
+        let mut connection = greet(stream);
+        let Some(delivery) = read_delivery(connection.as_mut()) else {
             continue;
         };
         let answer = replies.get(turn).or_else(|| replies.last());
         turn += 1;
-        sender.send(delivery).ok();
-        stream
+        inbox.deliveries.lock().expect("the inbox").push(delivery);
+        inbox.arrived.notify_all();
+        connection
             .write_all(answer.expect("a scripted reply"))
-            .expect("answer the exporter");
+            .and_then(|()| connection.flush())
+            .ok();
     }
 }
 
-fn read_delivery(stream: &mut TcpStream) -> Option<Delivery> {
+fn read_delivery(connection: &mut dyn Connection) -> Option<Delivery> {
     let mut received = Vec::new();
     let head_len = loop {
         if let Some(at) = received
@@ -124,22 +278,20 @@ fn read_delivery(stream: &mut TcpStream) -> Option<Delivery> {
             break at + HEAD_END.len();
         }
         let mut chunk = [0_u8; 4096];
-        let count = stream.read(&mut chunk).ok().filter(|count| *count > 0)?;
+        let count = connection
+            .read(&mut chunk)
+            .ok()
+            .filter(|count| *count > 0)?;
         received.extend(chunk.iter().take(count));
     };
-    let mut body = received.split_off(head_len);
+    let body = received.split_off(head_len);
     let head = String::from_utf8(received).expect("an ascii request head");
-    let missing = body_len(&head) - body.len();
-    let mut rest = vec![0_u8; missing];
-    stream.read_exact(&mut rest).ok()?;
-    body.append(&mut rest);
-    Some(Delivery { head, body })
-}
-
-fn body_len(head: &str) -> usize {
-    head.lines()
-        .filter_map(|line| line.split_once(':'))
-        .find(|(name, _value)| name.eq_ignore_ascii_case("content-length"))
-        .and_then(|(_name, value)| value.trim().parse().ok())
-        .expect("a content length")
+    let mut delivery = Delivery { head, body };
+    let length: usize = delivery
+        .header("content-length")
+        .and_then(|value| value.parse().ok())?;
+    let mut rest = vec![0_u8; length - delivery.body.len()];
+    connection.read_exact(&mut rest).ok()?;
+    delivery.body.append(&mut rest);
+    Some(delivery)
 }

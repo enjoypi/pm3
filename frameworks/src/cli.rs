@@ -4,8 +4,9 @@ use adapters::{CONFIG_FILE, default_config_path};
 use clap::{Args, CommandFactory as _, Parser, Subcommand};
 
 use crate::{
-    Error, Result, commands,
+    Result, commands,
     layout::{host_home, host_pm3_config_dir, host_pm3_home, xdg_config_env},
+    report::report,
     service::ServiceAction,
 };
 
@@ -332,6 +333,11 @@ pub enum ConfigCommands {
     Show,
 }
 
+pub async fn run(cli: Cli) -> std::process::ExitCode {
+    let is_logged = matches!(cli.command, Commands::Daemon);
+    report(dispatch(cli).await, is_logged)
+}
+
 pub async fn dispatch(cli: Cli) -> Result<()> {
     let printed = execute(cli).await?;
     if let Some(output) = printed {
@@ -390,13 +396,13 @@ pub async fn execute(cli: Cli) -> Result<Option<String>> {
 }
 
 #[cfg(target_os = "macos")]
-fn run_disclaimed(target: DisclaimArgs) -> Error {
+fn run_disclaimed(target: DisclaimArgs) -> crate::Error {
     let traits = crate::disclaim::SpawnTraits {
         disclaim: target.disclaim,
         process_type: target.process_type,
         qos_clamp: target.qos_clamp,
     };
-    Error::Disclaim {
+    crate::Error::Disclaim {
         source: crate::disclaim::exec_disclaimed(&target.program, &target.args, traits),
         program: target.program,
     }
@@ -470,25 +476,9 @@ fn run_config(config: &str, command: &ConfigCommands) -> Result<String> {
     }
 }
 
-#[must_use = "the exit code must be returned from main"]
-pub fn report(outcome: Result<()>) -> std::process::ExitCode {
-    match outcome {
-        Ok(()) => std::process::ExitCode::SUCCESS,
-        Err(error) => {
-            emit_error(&error);
-            std::process::ExitCode::FAILURE
-        }
-    }
-}
-
 #[expect(clippy::print_stdout, reason = "CLI command output")]
 pub fn emit(output: &str) {
     println!("{output}");
-}
-
-#[expect(clippy::print_stderr, reason = "CLI error output")]
-fn emit_error(error: &Error) {
-    eprintln!("{error}");
 }
 
 #[cfg(test)]

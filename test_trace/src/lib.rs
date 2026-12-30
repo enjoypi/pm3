@@ -1,3 +1,5 @@
+mod span_log;
+
 use std::fmt::Debug;
 
 use tracing::{
@@ -5,6 +7,8 @@ use tracing::{
     field::{Field, Visit},
     span::{Attributes, Id, Record},
 };
+
+pub use self::span_log::{SeenSpan, SpanLog};
 
 struct TraceAll;
 

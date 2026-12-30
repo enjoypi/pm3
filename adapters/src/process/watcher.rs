@@ -146,10 +146,9 @@ pub async fn wait_for_exit(
     watch.until_gone(probe, pid, token, cadence).await;
     launcher.release(pid).await;
     tracing::debug!(
-        feature = "supervisor",
-        pid,
-        action = "adopted_exit",
-        "an inherited process left; pm3 cannot read its exit code"
+        name: "pm3.process.adopted_exited",
+        { process.pid = pid },
+        "an inherited process left; pm3 cannot read its exit code",
     );
     Some(UNKNOWN_EXIT)
 }
@@ -175,11 +174,8 @@ fn holds_the_same_process(pid: u32, token: Option<&str>, seen: &str) -> bool {
 
 fn log_recycled_pid(pid: u32, expected: &str, seen: &str) {
     tracing::warn!(
-        feature = "supervisor",
-        pid,
-        expected,
-        seen,
-        action = "adopted_exit",
+        name: "pm3.process.pid_recycled",
+        { process.pid = pid, pm3.identity.expected = expected, pm3.identity.seen = seen },
         "the kernel handed this pid to another process, so pm3 stops watching it",
     );
 }

@@ -150,11 +150,9 @@ const fn request_never_landed(error: &Error) -> bool {
 }
 
 fn log_undecided_start(error: &Error) {
-    let reason = error.to_string();
     tracing::warn!(
-        feature = "client",
-        action = "start",
-        reason,
+        name: "pm3.client.start_undecided",
+        { error.type = "frameworks::Error", exception.message = %error },
         "pm3 cannot tell whether the daemon started these services, so it keeps their service files",
     );
 }

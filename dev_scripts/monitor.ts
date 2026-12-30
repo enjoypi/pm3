@@ -11,11 +11,11 @@ const stateVariable = "PM3_STATE_DIR";
 const xdgStateVariable = "XDG_STATE_HOME";
 const userHomeVariable = "HOME";
 
-const patternByKind: Record<MonitorKind, RegExp> = {
+export const patternByKind: Record<MonitorKind, RegExp> = {
   business:
-    /"result":"(error|timeout|http_error|api_error|decode_error|missing|server_error|client_error)"|"level":"(WARN|ERROR)"|panicked at/u,
+    /"severity_text":"(WARN|ERROR|FATAL)"|panicked at/u,
   crash:
-    /panicked at|stack backtrace|fatal runtime error|stack overflow|SIGABRT|SIGSEGV|thread .* panicked/u,
+    /"severity_text":"FATAL"|panicked at|stack backtrace|fatal runtime error|stack overflow|SIGABRT|SIGSEGV|thread .* panicked/u,
 };
 
 function named(

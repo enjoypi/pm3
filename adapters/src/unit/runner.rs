@@ -16,7 +16,7 @@ use super::{
 };
 use crate::{
     exit_status::{describe_refusal, exit_code_of},
-    process::{CommandOutcome, capture_timed},
+    process::{CommandOutcome, IO_ERROR, TIMED_OUT, capture_timed},
 };
 
 #[derive(Debug, Error)]
@@ -84,12 +84,9 @@ async fn roll_back(created: &[PathBuf]) {
 }
 
 fn log_roll_back(path: &Path, removed: bool) {
-    let file = path.to_string_lossy();
     tracing::warn!(
-        feature = "unit",
-        file = %file,
-        removed,
-        action = "roll_back",
+        name: "pm3.unit.file_rolled_back",
+        { file.path = %path.display(), pm3.removed = removed },
         "pm3 backed out a file it had written before the plan failed",
     );
 }
@@ -178,16 +175,17 @@ async fn tolerate(command: &UnitCommand, timeout_ms: u64) -> Option<String> {
     let Err(error) = run_command(command, timeout_ms).await else {
         return None;
     };
-    let reason = error.to_string();
     let program = command.program.as_str();
     tracing::warn!(
-        feature = "unit",
-        program,
-        reason,
-        action = "skip_optional",
-        "skipped an optional service manager command"
+        name: "pm3.unit.command_skipped",
+        {
+            process.executable.name = program,
+            error.type = "adapters::UnitCommandError",
+            exception.message = %error,
+        },
+        "skipped an optional service manager command",
     );
-    Some(reason)
+    Some(error.to_string())
 }
 
 async fn write_file(dir: &Path, path: &Path, contents: &str) -> Result<(), UnitCommandError> {
@@ -226,14 +224,14 @@ async fn capture(command: &UnitCommand, timeout_ms: u64) -> Result<Captured, Uni
     let output = match timed.outcome {
         CommandOutcome::Stalled => {
             let reason = format!("did not answer within {timeout_ms} ms");
-            log_failed_command(&command.program, &reason, duration_ms);
+            log_failed_command(&command.program, TIMED_OUT, &reason, duration_ms);
             return Err(UnitCommandError::Stalled {
                 program: command.program.clone(),
                 timeout_ms,
             });
         }
         CommandOutcome::SpawnFailed(error) => {
-            log_failed_command(&command.program, &error.to_string(), duration_ms);
+            log_failed_command(&command.program, IO_ERROR, &error.to_string(), duration_ms);
             return Err(UnitCommandError::Spawn {
                 program: command.program.clone(),
                 reason: error.to_string(),
@@ -245,24 +243,27 @@ async fn capture(command: &UnitCommand, timeout_ms: u64) -> Result<Captured, Uni
     let program = command.program.as_str();
     let code = captured.code;
     tracing::debug!(
-        feature = "unit",
-        program,
-        code,
-        duration_ms,
-        action = "service_command",
-        "ran a service manager command"
+        name: "pm3.unit.command_finished",
+        {
+            process.executable.name = program,
+            process.exit.code = code,
+            pm3.duration_ms = duration_ms,
+        },
+        "ran a service manager command",
     );
     Ok(captured)
 }
 
-fn log_failed_command(program: &str, reason: &str, duration_ms: u128) {
+fn log_failed_command(program: &str, kind: &str, reason: &str, duration_ms: u64) {
     tracing::debug!(
-        feature = "unit",
-        program,
-        reason,
-        duration_ms,
-        action = "service_command",
-        "a service manager command never produced an exit status"
+        name: "pm3.unit.command_failed",
+        {
+            process.executable.name = program,
+            pm3.duration_ms = duration_ms,
+            error.type = kind,
+            exception.message = reason,
+        },
+        "a service manager command never produced an exit status",
     );
 }
 

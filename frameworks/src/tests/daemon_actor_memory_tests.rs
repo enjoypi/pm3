@@ -2,6 +2,7 @@ use super::*;
 
 #[tokio::test]
 async fn a_service_over_its_memory_limit_is_restarted() {
+    let log = test_trace::SpanLog::start();
     let mut harness = harness();
     capped_apps_file(&harness, "hog", SLEEPER, "1K");
     harness
@@ -23,6 +24,8 @@ async fn a_service_over_its_memory_limit_is_restarted() {
         "stopping",
         "a breach must take the process down before it comes back"
     );
+    let span = log.named("pm3.app.memory_restart");
+    assert_eq!(span.field("pm3.app.name"), Some("hog"));
 }
 
 #[tokio::test]

@@ -1,11 +1,20 @@
 use std::{
     ops::ControlFlow,
+    path::Path,
     process::{Output, Stdio},
     time::{Duration, Instant},
 };
 
 use tokio::{process::Command, time::timeout};
-use usecases::{Liveness, ProcessProbe};
+use tracing::{
+    Instrument as _, Span,
+    field::{self, Empty},
+};
+use usecases::{Liveness, ProcessProbe, fail_span};
+
+pub const TIMED_OUT: &str = "timeout";
+pub const IO_ERROR: &str = "std::io::Error";
+const KILLED: &str = "signal";
 
 #[derive(Debug)]
 pub enum CommandOutcome {
@@ -14,10 +23,38 @@ pub enum CommandOutcome {
     Finished(Output),
 }
 
+impl CommandOutcome {
+    #[must_use]
+    pub fn error_type(&self) -> Option<String> {
+        match self {
+            Self::Stalled => Some(TIMED_OUT.to_string()),
+            Self::SpawnFailed(_) => Some(IO_ERROR.to_string()),
+            Self::Finished(output) if output.status.success() => None,
+            Self::Finished(_) => Some(
+                self.exit_code()
+                    .map_or_else(|| KILLED.to_string(), |code| code.to_string()),
+            ),
+        }
+    }
+
+    fn exit_code(&self) -> Option<i32> {
+        match self {
+            Self::Finished(output) => output.status.code(),
+            Self::Stalled | Self::SpawnFailed(_) => None,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Timed {
     pub outcome: CommandOutcome,
-    pub duration_ms: u128,
+    pub duration_ms: u64,
+    pub pid: Option<u32>,
+}
+
+#[must_use]
+pub fn elapsed_ms(started: Instant) -> u64 {
+    u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
 pub async fn capture_timed(mut command: Command, timeout_ms: u64) -> Timed {
@@ -28,10 +65,11 @@ pub async fn capture_timed(mut command: Command, timeout_ms: u64) -> Timed {
         .stderr(Stdio::piped())
         .kill_on_drop(true);
     own_group(&mut command);
+    let mut leader = None;
     let outcome = match command.spawn() {
         Err(error) => CommandOutcome::SpawnFailed(error),
         Ok(child) => {
-            let leader = child.id();
+            leader = child.id();
             match timeout(Duration::from_millis(timeout_ms), child.wait_with_output()).await {
                 Err(_elapsed) => {
                     kill_group(leader);
@@ -45,8 +83,43 @@ pub async fn capture_timed(mut command: Command, timeout_ms: u64) -> Timed {
     };
     Timed {
         outcome,
-        duration_ms: started.elapsed().as_millis(),
+        duration_ms: elapsed_ms(started),
+        pid: leader,
     }
+}
+
+pub async fn capture_traced(command: Command, timeout_ms: u64) -> Timed {
+    if Span::current().is_none() {
+        return capture_timed(command, timeout_ms).await;
+    }
+    let span = client_span(command.as_std().get_program().as_ref());
+    let timed = capture_timed(command, timeout_ms)
+        .instrument(span.clone())
+        .await;
+    span.record("process.pid", timed.pid.map(i64::from));
+    span.record(
+        "process.exit.code",
+        timed.outcome.exit_code().map(i64::from),
+    );
+    if let Some(error_type) = timed.outcome.error_type() {
+        fail_span(&span, &error_type);
+    }
+    timed
+}
+
+fn client_span(program: &Path) -> Span {
+    let name = program.file_name().unwrap_or_default().to_string_lossy();
+    tracing::info_span!(
+        "pm3.command_line",
+        otel.name = %name,
+        otel.kind = "client",
+        process.executable.name = %name,
+        process.executable.path = program.is_absolute().then(|| field::display(program.display())),
+        process.pid = Empty,
+        process.exit.code = Empty,
+        otel.status_code = Empty,
+        error.type = Empty,
+    )
 }
 
 #[cfg(unix)]

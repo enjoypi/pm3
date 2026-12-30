@@ -1,13 +1,15 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     ops::ControlFlow,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
-use tokio::{process::Command, time::Instant};
+use tokio::process::Command;
 use usecases::{Liveness, ProcessProbe, ResourceSample};
 
-use super::timed::{CommandOutcome, capture_timed, identity_of, poll_until, wait_gone_with};
+use super::timed::{
+    CommandOutcome, IO_ERROR, capture_timed, elapsed_ms, identity_of, poll_until, wait_gone_with,
+};
 use crate::exit_status::UNKNOWN_EXIT_CODE;
 
 const NO_SUCH_PROCESS_CODE: i32 = 1;
@@ -70,12 +72,7 @@ impl PsProcessProbe {
             return BTreeMap::new();
         };
         let sampled = group_totals_for(&parse_group_rows(&stdout), pids);
-        log_sample_probe(
-            RESOURCE_ACTION,
-            &joined,
-            sampled.len(),
-            started.elapsed().as_millis(),
-        );
+        log_sample_probe(RESOURCE_ACTION, &joined, sampled.len(), elapsed_ms(started));
         sampled
     }
 
@@ -112,8 +109,8 @@ impl PsProcessProbe {
                 log_stalled_probe(joined, self.timeout_ms, duration_ms, action);
                 return None;
             }
-            CommandOutcome::SpawnFailed(_) => {
-                log_unusable_probe(joined, &self.program, duration_ms, action);
+            CommandOutcome::SpawnFailed(error) => {
+                log_unusable_probe(joined, &self.program, &error, duration_ms, action);
                 return None;
             }
             CommandOutcome::Finished(output) => output,
@@ -275,7 +272,7 @@ impl ProcessProbe for PsProcessProbe {
             return unreadable(pids);
         };
         let listed = parse_report(&stdout);
-        log_probe(&joined, listed.tokens.len(), started.elapsed().as_millis());
+        log_probe(&joined, listed.tokens.len(), elapsed_ms(started));
         pids.iter()
             .map(|pid| (*pid, seen_as(&listed, *pid)))
             .collect()
@@ -309,57 +306,77 @@ impl ProcessProbe for PsProcessProbe {
     }
 }
 
-fn log_probe(pids: &str, alive: usize, duration_ms: u128) {
+fn log_probe(pids: &str, alive: usize, duration_ms: u64) {
     tracing::debug!(
-        feature = "supervisor",
-        pids,
-        alive,
-        duration_ms,
-        action = IDENTITY_ACTION,
-        "probed the managed processes"
+        name: "pm3.process.probed",
+        {
+            pm3.operation.name = IDENTITY_ACTION,
+            pm3.pids = pids,
+            pm3.alive = alive,
+            pm3.duration_ms = duration_ms,
+        },
+        "probed the managed processes",
     );
 }
 
-fn log_sample_probe(action: &str, pids: &str, sampled: usize, duration_ms: u128) {
+fn log_sample_probe(action: &str, pids: &str, sampled: usize, duration_ms: u64) {
     tracing::debug!(
-        feature = "supervisor",
-        pids,
-        sampled,
-        duration_ms,
-        action,
-        "sampled the resource usage of the managed process groups"
+        name: "pm3.process.sampled",
+        {
+            pm3.operation.name = action,
+            pm3.pids = pids,
+            pm3.sampled = sampled,
+            pm3.duration_ms = duration_ms,
+        },
+        "sampled the resource usage of the managed process groups",
     );
 }
 
-fn log_stalled_probe(pids: &str, timeout_ms: u64, duration_ms: u128, action: &str) {
+fn log_stalled_probe(pids: &str, timeout_ms: u64, duration_ms: u64, action: &str) {
     tracing::warn!(
-        feature = "supervisor",
-        pids,
-        timeout_ms,
-        duration_ms,
-        action,
+        name: "pm3.process.probe_timeout",
+        {
+            pm3.operation.name = action,
+            pm3.pids = pids,
+            pm3.timeout_ms = timeout_ms,
+            pm3.duration_ms = duration_ms,
+            error.type = "timeout",
+        },
         "pm3 gave up probing because ps did not answer",
     );
 }
 
-fn log_unusable_probe(pids: &str, program: &str, duration_ms: u128, action: &str) {
+fn log_unusable_probe(
+    pids: &str,
+    program: &str,
+    error: &std::io::Error,
+    duration_ms: u64,
+    action: &str,
+) {
     tracing::warn!(
-        feature = "supervisor",
-        pids,
-        program,
-        duration_ms,
-        action,
+        name: "pm3.process.probe_failed",
+        {
+            pm3.operation.name = action,
+            pm3.pids = pids,
+            process.executable.path = program,
+            pm3.duration_ms = duration_ms,
+            error.type = IO_ERROR,
+            exception.message = %error,
+        },
         "pm3 cannot run ps, so it cannot tell whether a process is still alive",
     );
 }
 
-fn log_refused_probe(pids: &str, code: i32, duration_ms: u128, action: &str) {
+fn log_refused_probe(pids: &str, code: i32, duration_ms: u64, action: &str) {
     tracing::warn!(
-        feature = "supervisor",
-        pids,
-        code,
-        duration_ms,
-        action,
+        name: "pm3.process.probe_refused",
+        {
+            pm3.operation.name = action,
+            pm3.pids = pids,
+            pm3.command.exit_code = code,
+            pm3.duration_ms = duration_ms,
+            error.type = %code,
+        },
         "ps refused to report, so pm3 cannot tell whether a process is still alive",
     );
 }

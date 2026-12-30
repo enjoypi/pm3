@@ -38,10 +38,9 @@ pub enum MxcLaunchError {
 pub fn mxc_ready() -> bool {
     let backends = available_backends();
     tracing::debug!(
-        feature = "sandbox",
-        action = "probe",
-        backends = ?backends,
-        "listed the Windows sandbox backends"
+        name: "pm3.sandbox.backends_listed",
+        { pm3.sandbox.backends = ?backends },
+        "listed the Windows sandbox backends",
     );
     backends.iter().any(|found| {
         found.backend == PROCESS_CONTAINER

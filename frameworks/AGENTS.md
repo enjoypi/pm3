@@ -27,17 +27,31 @@
 - 退出码 MUST 用 `std::process::exit` 透传：`ExitCode` 只有 8 位，Windows 退出码是 32 位
 - 启动失败由跳板写进服务的错误日志并以非零码退出，走既有退避与熔断；`program` 不可执行则在 `SandboxCommandWrapper::wrap` 同步拒绝，保住「批量启动半成功即回滚」
 
-## OTLP 导出（`telemetry/`）
+## 遥测（`telemetry/`）
 
-- 自写 exporter，不用 `opentelemetry-otlp`：它强带 trace 与 metrics 依赖，丢弃连接失败原因与 partial success，且会把 `OTEL_EXPORTER_OTLP_HEADERS` 发出去
-- SDK 的 `internal-logs` MUST 保持关闭：诊断会经 tracing 回灌
-- 全局 subscriber MUST 用 `set_global_default` 安装，不用 `try_init`：后者会装 `log` 桥，debug 级时 ureq 的日志灌进 `pm3.log`
-- Batch 线程由 SDK 创建，`runtime_for` 的 `on_thread_start` 管不到 ⇒ 在 `Shipper::set_resource` 里自降 QoS，该方法恰在此线程上执行
-- 全局 subscriber 持有 provider 的克隆 ⇒ MUST 由 `LogExport` 析构时显式关闭，否则剩余日志不会发出；它 MUST 先于实例锁声明，使锁先释放、再等待发送
-- appender 不设 Timestamp，事件名填成 `event 文件:行` ⇒ 编码前取 ObservedTimestamp 补上，并清空事件名
-- `timeout_ms` 默认 60 秒而非规范的 10 秒：Collector 可能由 pm3 自己拉起，开机时实测最慢 41 秒就绪
-- 导出线程自身的日志只进 `pm3.log`（SDK 抑制），不成回环；它也不落到用例的 `with_default` ⇒ 断言告警次数 MUST 在测试线程直接调 `export`
-- 与规范的偏离：不支持 https、压缩、自定义 headers；不读 `OTEL_EXPORTER_OTLP_*`；错误文本用 `reason` 而非 `exception.message`；队列满（2048 条）时的丢弃不告警（SDK 不公开计数）
+### 导出
+
+- 用官方 `opentelemetry-otlp` 编码，但 MUST 关闭其重试（`RetryPolicy::disabled()`）并注入自有 `Courier`：自带的重试每次重新计时、截断 `Retry-After`、丢失连接失败原因，不满足规范
+- 它会读进程环境的 `OTEL_EXPORTER_OTLP_HEADERS` ⇒ `Transport` 只放行 `Content-*` 与 User-Agent，防止 token 发错地址
+- SDK 的 logs、traces 关闭时吞掉导出失败，只有 metrics 返回错误 ⇒ `pm3.telemetry.flush_failed` 通常只见 metrics，其余看 `pm3.telemetry.export_failed`
+- 全局 subscriber 与全局 meter 持有 provider 的克隆 ⇒ MUST 由 `TelemetryExport` 析构时显式关闭；它 MUST 在 `serve_instance` 返回后才析构，使实例锁先释放、再等待发送
+- 导出线程由 SDK 创建，`runtime_for` 的 `on_thread_start` 管不到 ⇒ 在 `Courier::send_bytes` 里自降 QoS，首次发送前仍是标准档
+- TLS：unix 用 rustls + ring，Windows 用 native-tls（ring 的 C 代码在 macOS 上交叉编译不过，`just check-windows` 会失败）。rustls 弃用 ring 只因缺后量子密钥交换；换 aws-lc-rs 会显著增加编译时间与体积
+- 证书与私钥不匹配时 ureq 会 panic ⇒ MUST 先经 `platform::check_identity` 校验
+- 全局 subscriber MUST 用 `set_global_default` 安装，不用 `try_init`：后者会装 `log` 桥，debug 级时 ureq、rustls 的日志灌进 `pm3.log`
+- SDK 的诊断经 tracing 进 `pm3.log`，但 bridge MUST 排除 `opentelemetry*` target，否则回灌
+
+### 日志、span、指标
+
+- 点分字段 MUST 包在 `{ }` 内，`name:` MUST 写在 `target:` 之前，否则宏编译不过
+- span 的整数字段 MUST 先转 `i64`，u128 一律先转 u64，否则变成字符串；`otel.name` 只在创建 span 时有效
+- 稍后才 `record` 的字段 MUST 在创建时声明为 `Empty`，否则静默丢弃
+- `FilterFn::with_max_level_hint` 不过滤，闭包内 MUST 自行比较级别
+- SERVER span 不声明 `error.type`，因此下层的 `fail_span` 不会误标它；5xx 由中间件经 OTel API 写入
+- actor 与 HTTP 处理不在同一任务 ⇒ span 随 `DaemonCommand` 传递；`TaskBoard` 的长任务 MUST NOT 持有 span，否则 span 数天不结束
+- 指标采样（`daemon/survey.rs`）MUST 在 actor 之外跑 `ps`：`ps` 卡住不得阻塞服务管理
+- `cargo test` 的全局 subscriber 是 `TraceAll`，`Span::current()` 恒为空 ⇒ 断言 span 用 `test_trace::SpanLog`，断言上传内容用 `telemetry::test_helpers::Recording`
+- SDK 在导出线程内抑制遥测，`with_default` 也只对当前线程生效 ⇒ 断言导出告警 MUST 在测试线程直接调 `Courier`
 
 ## 测试替身脚本
 

@@ -173,9 +173,8 @@ pub(super) async fn write_service_file(
 fn log_undo(path: &Path) {
     let path = path.to_string_lossy().into_owned();
     tracing::debug!(
-        feature = "service",
-        action = "undo",
-        path,
+        name: "pm3.app.file_restored",
+        { file.path = path },
         "pm3 rolled a service file back because the start was refused",
     );
 }
@@ -183,10 +182,8 @@ fn log_undo(path: &Path) {
 fn log_stuck_forget(path: &Path, reason: &str) {
     let path = path.to_string_lossy().into_owned();
     tracing::warn!(
-        feature = "service",
-        action = "forget",
-        path,
-        reason,
+        name: "pm3.app.file_delete_failed",
+        { file.path = path, error.type = "std::io::Error", exception.message = reason },
         "pm3 cannot delete a service file, so the deleted service will come back on the next start",
     );
 }
@@ -194,10 +191,8 @@ fn log_stuck_forget(path: &Path, reason: &str) {
 fn log_stuck_undo(path: &Path, reason: &str) {
     let path = path.to_string_lossy().into_owned();
     tracing::warn!(
-        feature = "service",
-        action = "undo",
-        path,
-        reason,
+        name: "pm3.app.file_restore_failed",
+        { file.path = path, error.type = "std::io::Error", exception.message = reason },
         "pm3 cannot roll a service file back, so the file on disk no longer matches what is running",
     );
 }

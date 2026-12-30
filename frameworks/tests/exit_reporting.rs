@@ -14,9 +14,9 @@ fn an_exit_is_recorded_at_info_with_the_code_the_child_returned() {
     let apps = write_apps(&home, &format!("apps:\n{quitter}    autorestart: false\n"));
     common::start_ok(&home, &apps);
 
-    let seen = wait_for_log(&daemon_log(&home), "\"action\":\"settled\"");
+    let seen = wait_for_log(&daemon_log(&home), "\"event_name\":\"pm3.app.exited\"");
     assert!(
-        seen.contains("\"exit\":\"code\"") && seen.contains("\"exit_code\":7"),
+        seen.contains("\"pm3.exit\":\"code\"") && seen.contains("\"process.exit.code\":7"),
         "an operator running at info must be able to tell why a service settled: {seen}"
     );
     common::shutdown_daemon(&home);

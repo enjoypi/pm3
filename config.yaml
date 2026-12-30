@@ -97,7 +97,21 @@ telemetry:
   service_name: "pm3"
   log_level: "info"
   log_format: "json"
+  http_known_methods: ["CONNECT", "DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT", "QUERY", "TRACE"]
   otlp:
     endpoint: ""
-    timeout_ms: 60000
+    protocol: "http/protobuf"
+    compression: "none"
+    certificate: ""
+    client_key: ""
+    client_certificate: ""
+    timeout_ms: 10000
+    max_request_bytes: 67108864
+    max_response_bytes: 4194304
     flush_timeout_ms: 2000
+    metric_interval_ms: 60000
+    temporality: "cumulative"
+    histogram_aggregation: "explicit_bucket_histogram"
+    logs: {}
+    traces: {}
+    metrics: {}

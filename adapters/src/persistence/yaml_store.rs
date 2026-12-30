@@ -135,37 +135,29 @@ fn staging_path(path: &Path) -> PathBuf {
 }
 
 fn warn_unusable(app: &str, error: &AppsFileError) {
-    let reason = error.to_string();
     tracing::warn!(
-        feature = "persistence",
-        action = "rejoin",
-        app,
-        reason,
+        name: "pm3.state.app_unusable",
+        { pm3.app.name = app, error.type = "adapters::AppsFileError", exception.message = %error },
         "pm3 cannot restore a saved app from its service file",
     );
 }
 
 fn warn_unreadable_environment(app: &str, reason: &str) {
     tracing::warn!(
-        feature = "persistence",
-        action = "rejoin",
-        app,
-        reason,
+        name: "pm3.state.environment_unreadable",
+        { pm3.app.name = app, error.type = "adapters::AppsFileError", exception.message = reason },
         "pm3 stops reading the state file rather than letting an unreadable environment evict a running app",
     );
 }
 
 fn warn_undecodable(error: &DecodeError) {
-    let reason = error.to_string();
     let app = match error {
         DecodeError::UnknownStatus { app, status: _ }
         | DecodeError::InconsistentState { app, source: _ } => app.as_str(),
     };
     tracing::warn!(
-        feature = "persistence",
-        action = "rejoin",
-        app,
-        reason,
+        name: "pm3.state.record_undecodable",
+        { pm3.app.name = app, error.type = "adapters::DecodeError", exception.message = %error },
         "pm3 cannot restore a saved app from the state file",
     );
 }

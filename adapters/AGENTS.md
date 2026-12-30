@@ -41,7 +41,7 @@ Controller、Presenter、Gateway、DTO 都在本层；不做业务规则判断�
 
 ## 通知
 
-- **macOS 的 `osascript` 通知归账到「脚本编辑器」，且不论是否显示都返回 0** ⇒ daemon 日志里 `action: notify` 成功不代表用户看到了：未授权时静默丢弃，「显示预览」为「默认」且全局不是「始终」时只弹不带正文的空通知。真机授权步骤见 `README.md` 的「平台准备」
+- **macOS 的 `osascript` 通知归账到「脚本编辑器」，且不论是否显示都返回 0** ⇒ daemon 日志里 `pm3.notification.sent` 不代表用户看到了：未授权时静默丢弃，「显示预览」为「默认」且全局不是「始终」时只弹不带正文的空通知。真机授权步骤见 `README.md` 的「平台准备」
 
 ## 平台与文件系统
 

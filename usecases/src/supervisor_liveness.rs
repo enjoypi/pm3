@@ -1,11 +1,12 @@
+use tracing::Instrument as _;
+
 use crate::{
     Ports,
     alert::AlertKind,
     persist::save_table,
     ports::Readiness,
-    query::{
-        hand_to_the_breaker, is_online, liveness_watch_list, record_liveness, settle_stability,
-    },
+    query::{is_online, liveness_watch_list, record_liveness, settle_stability},
+    span::liveness_restart_span,
     supervision::SupervisionEffect,
     supervisor::Supervisor,
     supervisor_log::{log_failure, log_liveness_failure, log_stability_settled},
@@ -54,17 +55,11 @@ impl Supervisor {
         if !record_liveness(record, verdict, threshold) {
             return effects;
         }
-        log_liveness_failure(name, threshold);
-        effects.extend(
-            self.alerts
-                .fire(name, AlertKind::LivenessKilled, ports.now_ms()),
-        );
-        self.restart_now(name, ports, &mut effects).await;
-        hand_to_the_breaker(
-            self.table
-                .find_by_name_mut(name)
-                .expect("internal error: a restart keeps the record in the table"),
-        );
+        let span = liveness_restart_span(name);
+        span.in_scope(|| log_liveness_failure(name, threshold));
+        self.restart_unhealthy(name, AlertKind::LivenessKilled, ports, &mut effects)
+            .instrument(span)
+            .await;
         effects
     }
 
@@ -77,7 +72,7 @@ impl Supervisor {
             log_stability_settled(name);
         }
         if let Err(error) = save_table(&self.table, ports).await {
-            log_failure("settle_stability", "-", &error);
+            log_failure("settle_stability", None, &error);
         }
     }
 }

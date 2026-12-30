@@ -59,7 +59,7 @@ async fn respawn(
             report.outcomes.push(outcome);
         }
         Err(error) => {
-            log_recovery_failure("respawn", name, &error);
+            log_recovery_failure("respawn", Some(name), &error);
             report.failed.push(name.to_string());
         }
     }

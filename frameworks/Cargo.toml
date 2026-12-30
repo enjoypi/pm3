@@ -20,21 +20,37 @@ clap = { workspace = true }
 clap_complete = { workspace = true }
 thiserror = { workspace = true }
 fastrand = { workspace = true }
+async-trait = { workspace = true }
+httpdate = { workspace = true }
 opentelemetry = { workspace = true }
 opentelemetry_sdk = { workspace = true }
 opentelemetry-appender-tracing = { workspace = true }
-opentelemetry-proto = { workspace = true }
-prost = { workspace = true }
+opentelemetry-http = { workspace = true }
+opentelemetry-otlp = { workspace = true }
+tracing-opentelemetry = { workspace = true }
 ureq = { workspace = true }
+uuid = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true }
+rustls = { workspace = true }
+ureq = { workspace = true, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+
+[target.'cfg(windows)'.dependencies]
+ureq = { workspace = true, features = ["native-tls"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = { workspace = true }
 
+[target.'cfg(unix)'.dev-dependencies]
+rcgen = { workspace = true }
+
 [dev-dependencies]
 ctor = { workspace = true }
+flate2 = { workspace = true }
+opentelemetry-proto = { workspace = true }
+prost = { workspace = true }
 test_trace = { path = "../test_trace" }
 tempfile = { workspace = true }
+tower = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }

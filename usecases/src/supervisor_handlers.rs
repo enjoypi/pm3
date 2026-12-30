@@ -127,7 +127,7 @@ impl Supervisor {
                     self.reload_spec(&name, spec);
                 }
                 Err(error) => {
-                    log_batch_skip("restart", &name, &error.to_string());
+                    log_batch_skip("restart", &name, &error);
                     continue;
                 }
             }
@@ -147,7 +147,7 @@ impl Supervisor {
                     names.push(restarted);
                 }
                 Err(error) => {
-                    log_failure("restart", &name, &error);
+                    log_failure("restart", Some(&name), &error);
                     self.arm_timer(&name, ports, effects);
                 }
             }
@@ -214,7 +214,7 @@ impl Supervisor {
                 }
                 Err(error) => {
                     self.cover_draining(&AppSelector::Name(name.clone()), effects);
-                    log_failure("delete", name, &error);
+                    log_failure("delete", Some(name), &error);
                 }
             }
         }
@@ -238,7 +238,7 @@ impl Supervisor {
         for name in self.table.names_in_table_order() {
             match reset_app(&mut self.table, &AppSelector::Name(name.clone()), ports).await {
                 Ok(reset) => names.push(reset),
-                Err(error) => log_failure("reset", &name, &error),
+                Err(error) => log_failure("reset", Some(&name), &error),
             }
         }
         Ok(SupervisionReply::ResetAll { names })
@@ -315,11 +315,13 @@ impl Supervisor {
 }
 
 fn log_unordered_delete(error: &UsecaseError) {
-    let reason = error.to_string();
     tracing::warn!(
-        feature = "lifecycle",
-        action = "delete_all",
-        reason,
+        name: "pm3.app.order_failed",
+        {
+            pm3.operation.name = "delete_all",
+            error.type = "usecases::UsecaseError",
+            exception.message = %error,
+        },
         "pm3 cannot order the deletion, so it deletes every service in table order",
     );
 }

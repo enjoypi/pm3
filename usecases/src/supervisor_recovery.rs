@@ -1,7 +1,7 @@
 use crate::{
     Ports,
     alert::AlertKind,
-    query::{armed_schedule_names, has_settled, overdue_restarts},
+    query::{armed_schedule_names, hand_to_the_breaker, has_settled, overdue_restarts},
     restart::restart_app,
     resurrect::{ResurrectReport, resurrect},
     selector::AppSelector,
@@ -62,11 +62,27 @@ impl Supervisor {
                 self.release_if_online(&restarted, ports, effects).await;
             }
             Err(error) => {
-                log_failure("restart", name, &error);
+                log_failure("restart", Some(name), &error);
                 self.launch_failed(name, ports.now_ms(), effects);
                 self.arm_timer(name, ports, effects);
             }
         }
+    }
+
+    pub(crate) async fn restart_unhealthy(
+        &mut self,
+        name: &str,
+        kind: AlertKind,
+        ports: &impl Ports,
+        effects: &mut Vec<SupervisionEffect>,
+    ) {
+        effects.extend(self.alerts.fire(name, kind, ports.now_ms()));
+        self.restart_now(name, ports, effects).await;
+        hand_to_the_breaker(
+            self.table
+                .find_by_name_mut(name)
+                .expect("internal error: a restart keeps the record in the table"),
+        );
     }
 
     pub(crate) fn launch_failed(

@@ -70,9 +70,11 @@ fn a_dependent_app_starts_after_its_dependency_is_ready() {
     let shown = wait_for_listing(&home, "online");
     assert!(shown.contains("web"), "got: {shown}");
     let log = std::fs::read_to_string(daemon_log(&home)).expect("read the daemon log");
-    let ready_at = log.find("\"ready\"").expect("the ready log line");
+    let ready_at = log
+        .find("\"event_name\":\"pm3.app.ready\"")
+        .expect("the ready log line");
     let spawned_after = log
-        .match_indices("\"action\":\"spawn\"")
+        .match_indices("\"event_name\":\"pm3.process.spawned\"")
         .any(|(index, _)| index > ready_at);
     assert!(
         spawned_after,

@@ -25,6 +25,9 @@ fn a_daemon_kicks_off_memory_sampling_on_boot() {
     let apps = memory_limited_apps(&home);
     common::start_ok(&home, &apps);
 
-    wait_for_log(&daemon_log(&home), "memory_breach");
+    wait_for_log(
+        &daemon_log(&home),
+        "\"event_name\":\"pm3.app.memory_exceeded\"",
+    );
     shutdown_daemon(&home);
 }

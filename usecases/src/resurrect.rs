@@ -58,7 +58,7 @@ pub async fn resurrect(
     evict_all(&order, &verdicts, kill_timeout_ms, ports).await;
     let report = revive_in_order(table, &order, &verdicts, logs_dir, ports).await;
     if let Err(error) = save_table(table, ports).await {
-        log_recovery_failure("persist", "-", &error);
+        log_recovery_failure("persist", None, &error);
     }
     Ok(report)
 }
@@ -111,7 +111,7 @@ fn eviction_plan<'a>(name: &'a str, judged: &'a (Verdict, Option<String>)) -> Op
 }
 
 fn log_unordered_recovery(error: &UsecaseError) {
-    log_recovery_failure("order", "-", error);
+    log_recovery_failure("order", None, error);
 }
 
 async fn sweep_stranded(
@@ -232,67 +232,55 @@ fn forget_unless_adopted(
 
 fn log_settle(app: &str) {
     tracing::debug!(
-        feature = "resurrect",
-        action = "settle",
-        service = app,
+        name: "pm3.resurrect.settled",
+        { pm3.app.name = app },
         "pm3 finished the stop the previous daemon had started",
     );
 }
 
 fn log_adopt(app: &str, pid: u32) {
     tracing::debug!(
-        feature = "resurrect",
-        action = "adopt",
-        service = app,
-        pid,
+        name: "pm3.resurrect.adopted",
+        { pm3.app.name = app, process.pid = pid },
         "pm3 reclaimed a service that outlived the previous daemon",
     );
 }
 
 fn log_stranded(app: &str, pid: u32) {
     tracing::warn!(
-        feature = "resurrect",
-        action = "strand",
-        service = app,
-        pid,
+        name: "pm3.resurrect.stranded",
+        { pm3.app.name = app, process.pid = pid },
         "pm3 can no longer read the declaration of a surviving service, so it stops the survivor instead of leaving it unmanaged",
     );
 }
 
 fn log_reboot(stored: &str, current: &str) {
     tracing::warn!(
-        feature = "resurrect",
-        action = "compare_boot",
-        stored,
-        current,
+        name: "pm3.resurrect.reboot_detected",
+        { pm3.boot.stored = stored, pm3.boot.current = current },
         "the host booted since pm3 last saved its state, so every recorded pid belongs to someone else now",
     );
 }
 
 fn log_unknown_boot() {
     tracing::debug!(
-        feature = "resurrect",
-        action = "compare_boot",
+        name: "pm3.resurrect.boot_unknown",
         "pm3 cannot tell whether the host rebooted, so it only signals pids whose identity it confirms",
     );
 }
 
 fn log_rebooted_pid(app: &str, pid: u32) {
     tracing::debug!(
-        feature = "resurrect",
-        action = "spare_rebooted_pid",
-        service = app,
-        pid,
+        name: "pm3.resurrect.rebooted_pid_spared",
+        { pm3.app.name = app, process.pid = pid },
         "pm3 leaves a pid from before the reboot alone instead of signalling whatever holds it now",
     );
 }
 
 fn log_spared_evict(app: &str, pid: u32) {
     tracing::warn!(
-        feature = "resurrect",
-        action = "evict",
-        service = app,
-        pid,
+        name: "pm3.resurrect.unconfirmed_pid_spared",
+        { pm3.app.name = app, process.pid = pid },
         "pm3 cannot confirm the pid still belongs to the service, so it never signals it",
     );
 }
@@ -300,20 +288,20 @@ fn log_spared_evict(app: &str, pid: u32) {
 fn log_evict(app: &str, pid: u32, refused: Option<&str>) {
     let Some(reason) = refused else {
         tracing::debug!(
-            feature = "resurrect",
-            action = "evict",
-            service = app,
-            pid,
+            name: "pm3.resurrect.survivor_stopped",
+            { pm3.app.name = app, process.pid = pid },
             "pm3 stopped the stale survivor before starting its replacement",
         );
         return;
     };
     tracing::warn!(
-        feature = "resurrect",
-        action = "evict",
-        service = app,
-        pid,
-        reason,
+        name: "pm3.resurrect.survivor_stop_failed",
+        {
+            pm3.app.name = app,
+            process.pid = pid,
+            error.type = "usecases::SignalError",
+            exception.message = reason,
+        },
         "pm3 cannot stop a stale survivor, so it may outlive its replacement",
     );
 }
@@ -321,20 +309,20 @@ fn log_evict(app: &str, pid: u32, refused: Option<&str>) {
 fn log_lingering_group(app: &str, pid: u32, refused: Option<&str>) {
     let Some(reason) = refused else {
         tracing::warn!(
-            feature = "resurrect",
-            action = "evict",
-            app,
-            pid,
+            name: "pm3.resurrect.group_killed",
+            { pm3.app.name = app, process.pid = pid },
             "a child outlived the service leader and still held its resources, so pm3 force killed the whole group before starting the replacement",
         );
         return;
     };
     tracing::warn!(
-        feature = "resurrect",
-        action = "evict",
-        app,
-        pid,
-        reason,
+        name: "pm3.resurrect.group_kill_failed",
+        {
+            pm3.app.name = app,
+            process.pid = pid,
+            error.type = "usecases::SignalError",
+            exception.message = reason,
+        },
         "pm3 cannot force kill a group whose child outlived the leader, so the replacement may fail to claim the resources it needs",
     );
 }
@@ -342,42 +330,45 @@ fn log_lingering_group(app: &str, pid: u32, refused: Option<&str>) {
 fn log_force_evict(app: &str, pid: u32, refused: Option<&str>) {
     let Some(reason) = refused else {
         tracing::debug!(
-            feature = "resurrect",
-            action = "force_evict",
-            service = app,
-            pid,
+            name: "pm3.resurrect.survivor_killed",
+            { pm3.app.name = app, process.pid = pid },
             "pm3 force killed the stale survivor that ignored the stop signal",
         );
         return;
     };
     tracing::warn!(
-        feature = "resurrect",
-        action = "force_evict",
-        service = app,
-        pid,
-        reason,
+        name: "pm3.resurrect.survivor_kill_failed",
+        {
+            pm3.app.name = app,
+            process.pid = pid,
+            error.type = "usecases::SignalError",
+            exception.message = reason,
+        },
         "pm3 cannot force kill a stale survivor, so it outlives its replacement",
     );
 }
 
 fn log_unverifiable_binary(app: &str, error: &FingerprintError) {
-    let reason = error.to_string();
     tracing::debug!(
-        feature = "resurrect",
-        action = "adopt",
-        service = app,
-        reason,
+        name: "pm3.resurrect.binary_unverified",
+        {
+            pm3.app.name = app,
+            error.type = "usecases::FingerprintError",
+            exception.message = %error,
+        },
         "pm3 cannot read the program to verify it, so it keeps the confirmed survivor under watch",
     );
 }
 
-fn log_recovery_failure(action: &str, app: &str, error: &UsecaseError) {
-    let reason = error.to_string();
+fn log_recovery_failure(action: &str, app: Option<&str>, error: &UsecaseError) {
     tracing::warn!(
-        feature = "resurrect",
-        action,
-        service = app,
-        reason,
+        name: "pm3.resurrect.step_failed",
+        {
+            pm3.operation.name = action,
+            pm3.app.name = app,
+            error.type = "usecases::UsecaseError",
+            exception.message = %error,
+        },
         "pm3 cannot finish a recovery step, so it keeps the services it already reclaimed",
     );
 }
@@ -385,10 +376,8 @@ fn log_recovery_failure(action: &str, app: &str, error: &UsecaseError) {
 fn log_respawn(app: &str, change: Change) {
     let reason = change.as_str();
     tracing::debug!(
-        feature = "resurrect",
-        action = "respawn",
-        service = app,
-        reason,
+        name: "pm3.resurrect.respawned",
+        { pm3.app.name = app, pm3.reason = reason },
         "pm3 cannot reclaim a service, so it starts a fresh one",
     );
 }

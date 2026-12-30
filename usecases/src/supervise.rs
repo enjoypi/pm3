@@ -31,12 +31,14 @@ pub async fn handle_child_exit(
 }
 
 fn log_unsaved_exit(app: &str, error: &UsecaseError) {
-    let reason = error.to_string();
     tracing::warn!(
-        feature = "supervisor",
-        action = "exit",
-        app,
-        reason,
+        name: "pm3.state.save_failed",
+        {
+            pm3.operation.name = "exit",
+            pm3.app.name = app,
+            error.type = "usecases::UsecaseError",
+            exception.message = %error,
+        },
         "pm3 cannot persist the process table after a child exited, so a daemon restart may misjudge this service",
     );
 }

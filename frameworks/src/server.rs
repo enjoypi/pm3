@@ -29,10 +29,8 @@ where
 {
     let addr = listener.local_addr().ok();
     tracing::info!(
-        feature = "server",
-        action = "listen",
-        result = "ok",
-        ?addr,
+        name: "pm3.server.listening",
+        { pm3.address = addr.as_ref().map(tracing::field::debug) },
         "pm3 daemon listening",
     );
     serve_until_drained(listener, router, Box::pin(shutdown), drain_timeout).await
@@ -73,10 +71,8 @@ async fn drain(
 
     let drain_timeout_secs = drain_timeout.as_secs();
     tracing::info!(
-        feature = "server",
-        action = "drain_start",
-        result = "draining",
-        drain_timeout_secs,
+        name: "pm3.server.draining",
+        { pm3.drain_timeout_secs = drain_timeout_secs },
         "draining connections",
     );
 
@@ -84,10 +80,8 @@ async fn drain(
         Ok(result) => result.map_err(ServerError::Serve),
         Err(_elapsed) => {
             tracing::warn!(
-                feature = "server",
-                action = "drain_timeout",
-                result = "timeout",
-                drain_timeout_secs,
+                name: "pm3.server.drain_timeout",
+                { pm3.drain_timeout_secs = drain_timeout_secs, error.type = "timeout" },
                 "drain timeout exceeded; forcing shutdown",
             );
             Ok(())

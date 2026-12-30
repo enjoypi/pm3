@@ -284,3 +284,17 @@ async fn a_verdict_for_a_service_no_longer_online_is_dropped() {
     assert_eq!(dropped, []);
     assert_eq!(failures_of(&supervisor, "api"), 0);
 }
+
+#[tokio::test]
+async fn a_liveness_restart_is_a_trace_of_its_own() {
+    let log = test_trace::SpanLog::start();
+    let ports = FakePorts::new(1000);
+    let mut supervisor = supervisor();
+    start_watched(&mut supervisor, &ports, "api").await;
+    ports.break_liveness();
+
+    sample_liveness(&mut supervisor, INTERVAL_MS, 1, &ports).await;
+
+    let span = log.named("pm3.app.liveness_restart");
+    assert_eq!(span.field("pm3.app.name"), Some("api"));
+}

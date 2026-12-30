@@ -3,14 +3,11 @@
     reason = "integration tests in tests/ are inherently outside #[cfg(test)]"
 )]
 
+mod common;
+
 use std::{collections::HashSet, path::Path};
 
-fn workspace_root() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("arch_tests should be inside workspace")
-        .to_path_buf()
-}
+use self::common::{rust_sources, workspace_root};
 
 const ALL_DEPENDENCY_TABLES: &[&str] = &["dependencies", "dev-dependencies", "build-dependencies"];
 const RUNTIME_DEPENDENCY_TABLES: &[&str] = &["dependencies"];
@@ -242,19 +239,6 @@ fn workspace_members() -> Vec<String> {
         .filter(|member| *member != "arch_tests")
         .map(str::to_string)
         .collect()
-}
-
-fn rust_sources(dir: &Path) -> Vec<std::path::PathBuf> {
-    let mut found = Vec::new();
-    for entry in std::fs::read_dir(dir).expect("source dir is readable") {
-        let path = entry.expect("dir entry is readable").path();
-        if path.is_dir() {
-            found.extend(rust_sources(&path));
-        } else if path.extension().is_some_and(|ext| ext == "rs") {
-            found.push(path);
-        }
-    }
-    found
 }
 
 fn forbidden_source_marker(content: &str) -> Option<&'static str> {

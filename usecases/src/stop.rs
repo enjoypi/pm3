@@ -54,22 +54,26 @@ pub async fn stop_all_apps(table: &mut ProcessTable, ports: &impl Ports) -> Vec<
 }
 
 fn log_unsaved_stop_all(stopped: usize, error: &UsecaseError) {
-    let reason = error.to_string();
     tracing::warn!(
-        feature = "lifecycle",
-        action = "stop_all",
-        stopped,
-        reason,
+        name: "pm3.state.save_failed",
+        {
+            pm3.operation.name = "stop_all",
+            pm3.app.count = stopped,
+            error.type = "usecases::UsecaseError",
+            exception.message = %error,
+        },
         "pm3 cannot persist the process table after stopping every service, so a daemon restart may revive them",
     );
 }
 
 fn log_unordered_shutdown(error: &UsecaseError) {
-    let reason = error.to_string();
     tracing::warn!(
-        feature = "lifecycle",
-        action = "stop_all",
-        reason,
+        name: "pm3.app.order_failed",
+        {
+            pm3.operation.name = "stop_all",
+            error.type = "usecases::UsecaseError",
+            exception.message = %error,
+        },
         "pm3 cannot order the shutdown, so it stops every service in table order",
     );
 }
@@ -86,12 +90,14 @@ pub async fn persist_for_handover(table: &ProcessTable, ports: &impl Ports) -> R
 }
 
 fn log_refused_stop(app: &str, error: &UsecaseError) {
-    let reason = error.to_string();
     tracing::warn!(
-        feature = "lifecycle",
-        action = "stop_all",
-        app,
-        reason,
+        name: "pm3.app.stop_failed",
+        {
+            pm3.operation.name = "stop_all",
+            pm3.app.name = app,
+            error.type = "usecases::UsecaseError",
+            exception.message = %error,
+        },
         "pm3 cannot stop a service while stopping every service",
     );
 }
@@ -122,10 +128,8 @@ pub(crate) async fn request_stop(
 
 fn log_stopping(app: &str, pid: u32) {
     tracing::info!(
-        feature = "lifecycle",
-        action = "stop",
-        app,
-        pid,
+        name: "pm3.app.stopping",
+        { pm3.app.name = app, process.pid = pid },
         "pm3 asked a service to stop",
     );
 }

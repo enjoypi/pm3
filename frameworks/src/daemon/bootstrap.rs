@@ -104,12 +104,9 @@ async fn release_lock(path: &Path) {
 }
 
 fn log_abandoned_lock(path: &Path, stale_after_ms: u64) {
-    let lock = path.to_string_lossy();
     tracing::warn!(
-        feature = "lifecycle",
-        action = "claim_lock",
-        lock = %lock,
-        stale_after_ms,
+        name: "pm3.daemon.start_lock_abandoned",
+        { file.path = %path.display(), pm3.stale_after_ms = stale_after_ms },
         "pm3 is clearing a start lock that outlived its spawn budget",
     );
 }

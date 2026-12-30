@@ -1,11 +1,13 @@
 use thiserror::Error;
 use tokio::sync::{mpsc, oneshot};
+use tracing::Span;
 use usecases::{SupervisionFailure, SupervisionOutcome, SupervisionReply, SupervisionRequest};
 
 #[derive(Debug)]
 pub struct DaemonCommand {
     pub request: SupervisionRequest,
     pub reply: oneshot::Sender<SupervisionOutcome>,
+    pub span: Span,
 }
 
 #[derive(Clone, Debug)]
@@ -34,7 +36,11 @@ impl DaemonHandle {
     pub async fn send(&self, request: SupervisionRequest) -> Result<SupervisionReply, DaemonError> {
         let (reply, answer) = oneshot::channel();
         self.commands
-            .send(DaemonCommand { request, reply })
+            .send(DaemonCommand {
+                request,
+                reply,
+                span: Span::current(),
+            })
             .await
             .map_err(|_closed| DaemonError::Unavailable)?;
         answer

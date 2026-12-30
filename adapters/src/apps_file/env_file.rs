@@ -9,6 +9,9 @@ use std::{os::unix::fs::PermissionsExt as _, time::Instant};
 use thiserror::Error;
 use usecases::SpecError;
 
+#[cfg(unix)]
+use crate::process::elapsed_ms;
+
 pub const ENV_FILE_SUFFIX: &str = "env";
 
 const COMMENT_PREFIX: char = '#';
@@ -137,7 +140,7 @@ async fn secure_file(path: &Path, shown: &str) {
     let started = Instant::now();
     let permissions = std::fs::Permissions::from_mode(crate::private_file::OWNER_ONLY_FILE);
     let tightened = tokio::fs::set_permissions(path, permissions).await;
-    let duration_ms = started.elapsed().as_millis();
+    let duration_ms = elapsed_ms(started);
     match tightened {
         Ok(()) => log_secured(shown, duration_ms),
         Err(error) => log_stuck_permissions(shown, &error.to_string(), duration_ms),
@@ -283,12 +286,10 @@ fn decode_hex(digits: &str) -> Option<char> {
 }
 
 #[cfg(unix)]
-fn log_secured(path: &str, duration_ms: u128) {
+fn log_secured(path: &str, duration_ms: u64) {
     tracing::debug!(
-        feature = "service",
-        action = "secure_env_file",
-        path,
-        duration_ms,
+        name: "pm3.env.file_secured",
+        { file.path = path, pm3.duration_ms = duration_ms },
         "pm3 tightened an environment file to owner-only",
     );
 }
@@ -296,21 +297,22 @@ fn log_secured(path: &str, duration_ms: u128) {
 #[cfg(unix)]
 fn log_spared_link(path: &str) {
     tracing::warn!(
-        feature = "service",
-        action = "secure_env_file",
-        path,
+        name: "pm3.env.link_spared",
+        { file.path = path },
         "pm3 left a linked environment file alone, so its target keeps the permissions its owner chose",
     );
 }
 
 #[cfg(unix)]
-fn log_stuck_permissions(path: &str, reason: &str, duration_ms: u128) {
+fn log_stuck_permissions(path: &str, reason: &str, duration_ms: u64) {
     tracing::warn!(
-        feature = "service",
-        action = "secure_env_file",
-        path,
-        reason,
-        duration_ms,
+        name: "pm3.env.secure_failed",
+        {
+            file.path = path,
+            pm3.duration_ms = duration_ms,
+            error.type = "std::io::Error",
+            exception.message = reason,
+        },
         "pm3 cannot tighten an environment file, so its values stay readable by other users",
     );
 }

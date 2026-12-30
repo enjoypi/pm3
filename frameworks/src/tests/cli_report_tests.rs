@@ -213,17 +213,16 @@ async fn the_startup_status_flag_reaches_the_status_report() {
     );
 }
 
-#[test]
-fn a_successful_command_reports_success() {
-    assert_eq!(report(Ok(())), std::process::ExitCode::SUCCESS);
-}
-
-#[test]
-fn a_failing_command_reports_failure() {
-    let error = crate::Error::InlineUsage {
-        reason: "no program".to_string(),
-    };
-    assert_eq!(report(Err(error)), std::process::ExitCode::FAILURE);
+#[tokio::test]
+async fn a_command_exits_with_its_outcome() {
+    assert_eq!(
+        run(parse(&["pm3", "__sleep", "1"])).await,
+        std::process::ExitCode::SUCCESS
+    );
+    assert_eq!(
+        run(parse(&["pm3", "start"])).await,
+        std::process::ExitCode::FAILURE
+    );
 }
 
 #[tokio::test]

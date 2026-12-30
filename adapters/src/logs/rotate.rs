@@ -70,12 +70,9 @@ fn scan_error(logs_dir: &str, error: &std::io::Error) -> LogRotateError {
 }
 
 fn log_rotate_failure(path: &str, error: &std::io::Error) {
-    let reason = error.to_string();
     tracing::warn!(
-        feature = "supervisor",
-        action = "log_rotate",
-        path,
-        reason,
+        name: "pm3.log.rotate_failed",
+        { file.path = path, error.type = "std::io::Error", exception.message = %error },
         "pm3 could not rotate one service log; it keeps growing",
     );
 }

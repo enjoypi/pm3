@@ -1,4 +1,5 @@
 use tokio::task::JoinHandle;
+use tracing::Instrument as _;
 use usecases::{AppSelector, SupervisionReply, SupervisionRequest, UsecaseError};
 
 use super::*;
@@ -10,7 +11,7 @@ fn actor_replying(outcome: SupervisionOutcome) -> (DaemonHandle, JoinHandle<Supe
     let (sender, mut receiver) = mpsc::channel(CHANNEL_DEPTH);
     let actor = tokio::spawn(async move {
         let command = receiver.recv().await.expect("should receive one command");
-        let DaemonCommand { request, reply } = command;
+        let DaemonCommand { request, reply, .. } = command;
         reply.send(outcome).expect("should answer");
         request
     });
@@ -24,6 +25,7 @@ fn actor_dropping_the_reply() -> (DaemonHandle, JoinHandle<()>) {
         let DaemonCommand {
             request: _,
             reply: _,
+            span: _,
         } = command;
     });
     (DaemonHandle::new(sender), actor)
@@ -99,4 +101,19 @@ async fn send_reports_a_request_the_daemon_abandoned() {
         .to_string();
     actor.await.expect("actor");
     assert!(err.contains("dropped the request"), "got: {err}");
+}
+
+#[tokio::test]
+async fn send_hands_over_the_span_it_runs_in() {
+    let _log = test_trace::SpanLog::start();
+    let (sender, mut receiver) = mpsc::channel(CHANNEL_DEPTH);
+    let handle = DaemonHandle::new(sender);
+    let caller = tracing::info_span!("caller");
+    let asking = tokio::spawn(
+        async move { handle.send(SupervisionRequest::List).await }.instrument(caller.clone()),
+    );
+    let command = receiver.recv().await.expect("should receive one command");
+    assert_eq!(command.span.id(), caller.id());
+    drop(command);
+    assert!(asking.await.expect("should not panic").is_err());
 }

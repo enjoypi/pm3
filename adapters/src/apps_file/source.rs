@@ -180,20 +180,16 @@ fn app_values(declared: &[(String, String)]) -> Vec<EnvValue> {
 
 fn log_environment(app: &str, entries: usize, origin: &str) {
     tracing::debug!(
-        feature = "service",
-        action = "load_env",
-        app,
-        entries,
-        origin,
+        name: "pm3.env.app_loaded",
+        { pm3.app.name = app, pm3.entries = entries, pm3.origin = origin },
         "pm3 read the environment values that belong to an app",
     );
 }
 
 fn log_unopened_secrets(path: &str) {
     tracing::warn!(
-        feature = "service",
-        action = "load_env",
-        path,
+        name: "pm3.env.app_sealed",
+        { file.path = path },
         "pm3 left an encrypted environment file closed because pm3.sops_identity_file names no identity, so the app runs without the values it declares",
     );
 }

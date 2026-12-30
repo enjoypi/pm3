@@ -63,11 +63,9 @@ pub async fn clear_own_runtime_files(paths: &Pm3Paths) {
 }
 
 fn log_foreign_runtime_files(paths: &Pm3Paths) {
-    let pid_file = paths.pid_file.to_string_lossy().into_owned();
     tracing::warn!(
-        feature = "lifecycle",
-        action = "remove_runtime_file",
-        pid_file,
+        name: "pm3.daemon.runtime_files_foreign",
+        { file.path = %paths.pid_file.display() },
         "the runtime files name another daemon, so pm3 leaves them in place",
     );
 }

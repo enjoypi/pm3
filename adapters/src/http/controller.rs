@@ -160,10 +160,8 @@ fn next_request_id() -> u64 {
 
 fn log_request(request_id: &str, action: &str, req: &str) {
     tracing::debug!(
-        feature = "api",
-        request_id,
-        action,
-        req,
+        name: "pm3.api.request_accepted",
+        { pm3.request.id = request_id, pm3.operation.name = action, pm3.request.target = req },
         "the pm3 daemon accepted a request",
     );
 }
@@ -171,24 +169,19 @@ fn log_request(request_id: &str, action: &str, req: &str) {
 fn log_response(request_id: &str, action: &str, req: &str, status: StatusCode, report: &str) {
     let code = status.as_u16();
     let resp_bytes = report.len();
-    let resp = refusal_text(status, report);
+    let resp = (status != StatusCode::OK).then_some(report);
     tracing::debug!(
-        feature = "api",
-        request_id,
-        action,
-        req,
-        status = code,
-        resp_bytes,
-        resp,
+        name: "pm3.api.request_answered",
+        {
+            pm3.request.id = request_id,
+            pm3.operation.name = action,
+            pm3.request.target = req,
+            pm3.response.body = resp,
+            pm3.response.report_bytes = resp_bytes,
+            http.response.status_code = code,
+        },
         "the pm3 daemon answered a request",
     );
-}
-
-fn refusal_text(status: StatusCode, report: &str) -> &str {
-    if status == StatusCode::OK {
-        return "";
-    }
-    report
 }
 
 fn envelope(reply: &SupervisionReply) -> ReplyDto {

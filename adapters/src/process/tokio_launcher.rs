@@ -1,16 +1,17 @@
 use std::{
     collections::{HashMap, HashSet},
     process::Stdio,
+    time::Instant,
 };
 
 use tokio::{
     fs::File,
     process::{Child, Command},
     sync::Mutex,
-    time::Instant,
 };
 use usecases::{ExitOutcome, LaunchError, LaunchSpec, LaunchedProcess, ProcessLauncher};
 
+use super::timed::elapsed_ms;
 use crate::exit_status::exit_outcome_of;
 
 #[derive(Debug, Default)]
@@ -44,11 +45,13 @@ impl TokioProcessLauncher {
             self.tracked.lock().await.live.remove(&pid);
         }
         tracing::debug!(
-            feature = "supervisor",
-            pid,
-            ?outcome,
-            action = "wait",
-            "child process exited"
+            name: "pm3.process.exited",
+            {
+                process.pid = pid,
+                pm3.exit = outcome.as_str(),
+                process.exit.code = outcome.code(),
+            },
+            "child process exited",
         );
         Some(outcome)
     }
@@ -67,16 +70,18 @@ impl ProcessLauncher for TokioProcessLauncher {
             .await
             .spawn()
             .map_err(|failure| {
-                let duration_ms = started.elapsed().as_millis();
+                let duration_ms = elapsed_ms(started);
                 let reason = failure.to_string();
                 tracing::warn!(
-                    feature = "supervisor",
-                    app = spec.name,
-                    program = spec.program,
-                    duration_ms,
-                    action = "spawn",
-                    reason,
-                    "cannot spawn child process"
+                    name: "pm3.process.spawn_failed",
+                    {
+                        pm3.app.name = spec.name,
+                        process.executable.path = spec.program,
+                        pm3.duration_ms = duration_ms,
+                        error.type = "std::io::Error",
+                        exception.message = reason,
+                    },
+                    "cannot spawn child process",
                 );
                 LaunchError::Spawn {
                     app: spec.name.clone(),
@@ -91,15 +96,16 @@ impl ProcessLauncher for TokioProcessLauncher {
             tracked.live.insert(pid);
             tracked.children.insert(pid, child);
         }
-        let duration_ms = started.elapsed().as_millis();
+        let duration_ms = elapsed_ms(started);
         tracing::debug!(
-            feature = "supervisor",
-            app = spec.name,
-            pid,
-            program = spec.program,
-            duration_ms,
-            action = "spawn",
-            "child process launched"
+            name: "pm3.process.spawned",
+            {
+                pm3.app.name = spec.name,
+                process.pid = pid,
+                process.executable.path = spec.program,
+                pm3.duration_ms = duration_ms,
+            },
+            "child process launched",
         );
         Ok(LaunchedProcess { pid })
     }
@@ -107,10 +113,9 @@ impl ProcessLauncher for TokioProcessLauncher {
     async fn adopt(&self, pid: u32) {
         self.tracked.lock().await.live.insert(pid);
         tracing::debug!(
-            feature = "supervisor",
-            pid,
-            action = "adopt",
-            "took over an inherited process"
+            name: "pm3.process.adopted",
+            { process.pid = pid },
+            "took over an inherited process",
         );
     }
 }

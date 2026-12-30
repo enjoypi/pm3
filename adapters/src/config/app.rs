@@ -1,4 +1,7 @@
-use super::{AppConfig, ConfigError, load_config, substitute_env_vars, validate_config};
+use super::{
+    AppConfig, ConfigError, DEFAULT_CONFIG, TelemetryConfig, load_config, substitute_env_vars,
+    validate_config,
+};
 use crate::Result;
 
 #[derive(Clone, Debug)]
@@ -25,6 +28,13 @@ fn portable_roots(mut config: AppConfig) -> AppConfig {
         *root = crate::portable_path(root);
     }
     config
+}
+
+#[must_use]
+pub fn default_telemetry() -> TelemetryConfig {
+    parse_config(DEFAULT_CONFIG)
+        .expect("internal error: the embedded config parses")
+        .telemetry
 }
 
 pub fn load_config_file(path: &str) -> Result<LoadedConfig> {

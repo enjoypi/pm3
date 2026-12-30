@@ -177,6 +177,9 @@ fn refuse_with_deep_runtime(home: &SplitHome, args: &[&str]) -> String {
         "a socket pm3 cannot bind must fail: {}",
         stdout_of(&refused)
     );
+    if args == ["daemon"] {
+        return stdout_of(&refused);
+    }
     String::from_utf8_lossy(&refused.stderr).into_owned()
 }
 

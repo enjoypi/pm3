@@ -111,12 +111,9 @@ pub struct PipeAddr;
 
 #[cfg(windows)]
 fn log_accept(name: &str, reason: &str) {
-    let pipe = name.to_string();
     tracing::warn!(
-        feature = "server",
-        action = "accept",
-        pipe,
-        reason,
+        name: "pm3.server.accept_failed",
+        { pm3.pipe = name, error.type = "std::io::Error", exception.message = reason },
         "pm3 daemon failed to accept a named pipe connection and will retry",
     );
 }
@@ -217,12 +214,13 @@ async fn mark_bound(path: &Path) {
 
 #[cfg(windows)]
 fn log_marker(path: &Path, reason: &str) {
-    let socket = text(path);
     tracing::warn!(
-        feature = "server",
-        action = "socket_marker",
-        socket,
-        reason,
+        name: "pm3.server.marker_failed",
+        {
+            pm3.socket_path = %path.display(),
+            error.type = "std::io::Error",
+            exception.message = reason,
+        },
         "pm3 cannot maintain the socket marker file, so shutdown watchers may report early",
     );
 }
@@ -291,11 +289,9 @@ const fn admits(peer: Option<u32>, owner: Option<u32>) -> bool {
 
 #[cfg(unix)]
 fn log_unknown_owner(path: &Path) {
-    let socket = text(path);
     tracing::warn!(
-        feature = "server",
-        action = "read_socket_owner",
-        socket,
+        name: "pm3.server.owner_unknown",
+        { pm3.socket_path = %path.display() },
         "pm3 cannot tell which user owns its socket, so it admits every peer the socket mode lets through",
     );
 }
@@ -303,10 +299,8 @@ fn log_unknown_owner(path: &Path) {
 #[cfg(unix)]
 fn log_refused_peer(peer: Option<u32>, owner: Option<u32>) {
     tracing::warn!(
-        feature = "server",
-        action = "refuse_peer",
-        ?peer,
-        ?owner,
+        name: "pm3.server.peer_refused",
+        { pm3.peer.uid = peer, pm3.owner.uid = owner },
         "pm3 dropped a connection from another user before it could send a request",
     );
 }

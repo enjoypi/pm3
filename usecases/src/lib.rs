@@ -25,6 +25,7 @@ pub mod table;
 pub mod timer_state;
 
 mod persist;
+mod span;
 mod supervisor_log;
 
 pub use entities::{
@@ -53,6 +54,7 @@ pub use self::{
     resolution::ResolvedSpecs,
     selector::AppSelector,
     signal::signal_app,
+    span::fail_span,
     start::{StartKind, StartOutcome, StartReport, StartSettlement, settle_start, start_apps},
     supervision::{
         SupervisionEffect, SupervisionFailure, SupervisionOutcome, SupervisionReply,

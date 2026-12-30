@@ -87,8 +87,12 @@ fn parse_config_defaults_the_settings_a_config_written_before_them_lacks() {
 }
 
 #[test]
-fn a_config_written_before_the_log_export_keeps_it_off() {
+fn a_config_written_before_the_otlp_export_keeps_it_off() {
     let cfg = parse_config(&valid_yaml()).expect("an older config must still start the daemon");
+    assert_eq!(
+        cfg.telemetry.http_known_methods,
+        crate::config::schema::default_http_known_methods()
+    );
     assert_eq!(cfg.telemetry.otlp, crate::OtlpConfig::default());
     assert_eq!(cfg.telemetry.otlp.endpoint, "");
 }
@@ -96,24 +100,43 @@ fn a_config_written_before_the_log_export_keeps_it_off() {
 #[test]
 fn a_config_that_only_names_the_endpoint_keeps_the_default_budgets() {
     let yaml = format!(
-        "{}  otlp:\n    endpoint: \"http://localhost:4318/v1/logs\"\n",
+        "{}  otlp:\n    endpoint: \"http://localhost:4318\"\n",
         valid_yaml()
     );
     let otlp = parse_config(&yaml).expect("should parse").telemetry.otlp;
     assert_eq!(
         otlp,
         crate::OtlpConfig {
-            endpoint: "http://localhost:4318/v1/logs".to_string(),
+            endpoint: "http://localhost:4318".to_string(),
             ..crate::OtlpConfig::default()
         }
     );
 }
 
 #[test]
-fn the_embedded_config_spells_out_the_log_export_defaults() {
+fn a_signal_section_overrides_only_what_it_names() {
+    let yaml = format!(
+        "{}  otlp:\n    endpoint: \"http://localhost:4318\"\n    metrics:\n      endpoint: \"\"\n    logs:\n      timeout_ms: 60000\n",
+        valid_yaml()
+    );
+    let cfg = parse_config(&yaml).expect("should parse");
+    assert_eq!(cfg.telemetry.otlp.logs.timeout_ms, Some(60000));
+    assert_eq!(cfg.telemetry.otlp.logs.endpoint, None);
+    assert_eq!(cfg.telemetry.otlp.metrics.endpoint.as_deref(), Some(""));
+    let shown = serde_yaml2::to_string(&cfg).expect("should render");
+    let again = parse_config(&shown).expect("the rendered config should parse");
+    assert_eq!(again.telemetry.otlp, cfg.telemetry.otlp);
+}
+
+#[test]
+fn the_embedded_config_spells_out_the_otlp_defaults() {
     let cfg = parse_config(crate::DEFAULT_CONFIG).expect("the embedded config should parse");
     assert!(crate::DEFAULT_CONFIG.contains("  otlp:\n"));
     assert_eq!(cfg.telemetry.otlp, crate::OtlpConfig::default());
+    assert_eq!(
+        cfg.telemetry.http_known_methods,
+        crate::config::schema::default_http_known_methods()
+    );
 }
 
 #[test]

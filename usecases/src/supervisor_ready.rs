@@ -32,7 +32,7 @@ impl Supervisor {
             .mark_online();
         log_probe_ready(name);
         if let Err(error) = save_table(&self.table, ports).await {
-            log_failure("ready", name, &error);
+            log_failure("ready", Some(name), &error);
         }
         self.launch_waiters(name, ports, &mut effects).await;
         effects
@@ -65,7 +65,11 @@ impl Supervisor {
             (pid, token)
         };
         if let Err(error) = ports.terminate(pid).await {
-            log_failure("ready_timeout", name, &crate::UsecaseError::from(error));
+            log_failure(
+                "ready_timeout",
+                Some(name),
+                &crate::UsecaseError::from(error),
+            );
         }
         self.schedule_force_kill(name, Some(pid), token, &mut effects);
         let downstream = self.fail_downstream(name);
@@ -75,7 +79,7 @@ impl Supervisor {
             ports.now_ms(),
         ));
         if let Err(error) = save_table(&self.table, ports).await {
-            log_failure("ready_timeout", name, &error);
+            log_failure("ready_timeout", Some(name), &error);
         }
         effects
     }
@@ -149,13 +153,13 @@ impl Supervisor {
                 self.releases_waiters(waiter, outcome.kind)
             }
             Err(error) => {
-                log_failure("start", waiter, &error);
+                log_failure("start", Some(waiter), &error);
                 self.launch_failed(waiter, ports.now_ms(), effects);
                 false
             }
         };
         if let Err(error) = save_table(&self.table, ports).await {
-            log_failure("start", waiter, &error);
+            log_failure("start", Some(waiter), &error);
         }
         if released {
             queue.push(waiter.to_string());

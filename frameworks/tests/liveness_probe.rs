@@ -25,6 +25,9 @@ fn a_daemon_kicks_off_liveness_sampling_on_boot() {
     let apps = unreachable_probe_apps(&home);
     common::start_ok(&home, &apps);
 
-    wait_for_log(&daemon_log(&home), "liveness_failure");
+    wait_for_log(
+        &daemon_log(&home),
+        "\"event_name\":\"pm3.app.liveness_failed\"",
+    );
     shutdown_daemon(&home);
 }

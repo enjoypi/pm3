@@ -1,4 +1,4 @@
-use adapters::{Clock as _, StartKind, SupervisionEffect, SupervisionRequest};
+use adapters::{StartKind, SupervisionEffect, SupervisionRequest};
 
 use super::{shared::*, test_helpers::*, *};
 

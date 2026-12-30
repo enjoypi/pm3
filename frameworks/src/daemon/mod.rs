@@ -7,6 +7,8 @@ pub mod ports;
 mod runner;
 pub mod service;
 pub mod socket;
+mod spans;
+mod survey;
 pub mod timers;
 
 pub use self::{

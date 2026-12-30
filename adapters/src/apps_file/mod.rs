@@ -3,6 +3,7 @@ mod env_file;
 pub mod file;
 mod global_env;
 mod inline;
+mod otlp_env;
 mod roots;
 mod source;
 
@@ -12,6 +13,7 @@ pub use self::{
     file::{AppsFileError, load_apps_file},
     global_env::{GLOBAL_ENV_STEM, decryptor_env, load_global_env, warn_misplaced_global_env},
     inline::{InlineStart, diff_lines, encode_service_file, fold_entry, inline_entry},
+    otlp_env::{OtlpHeaders, OtlpHeadersError, load_otlp_headers},
     source::{SERVICE_FILE_SUFFIX, SpecSource, service_file_of},
 };
 

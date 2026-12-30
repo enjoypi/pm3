@@ -144,9 +144,9 @@ fn a_due_schedule_fires_the_task_and_arms_the_next_cycle() {
     let started = start_task(&home, "*/2 * * * * *", &[]);
     assert!(started.status.success(), "{}", stderr_of(&started));
 
-    let journal = wait_for_log(&daemon_log(&home), "\"action\":\"spawn\"");
+    let journal = wait_for_log(&daemon_log(&home), "\"event_name\":\"pm3.process.spawned\"");
     assert!(
-        journal.contains("\"action\":\"arm\""),
+        journal.contains("\"event_name\":\"pm3.cron.armed\""),
         "a fire must arm the following cycle"
     );
 

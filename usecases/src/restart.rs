@@ -41,12 +41,14 @@ async fn persist_restart(table: &ProcessTable, app: &str, ports: &impl Ports) {
 }
 
 fn log_unsaved_restart(app: &str, error: &UsecaseError) {
-    let reason = error.to_string();
     tracing::warn!(
-        feature = "lifecycle",
-        action = "restart",
-        app,
-        reason,
+        name: "pm3.state.save_failed",
+        {
+            pm3.operation.name = "restart",
+            pm3.app.name = app,
+            error.type = "usecases::UsecaseError",
+            exception.message = %error,
+        },
         "pm3 cannot persist the process table after restarting, so a daemon restart may lose this service",
     );
 }

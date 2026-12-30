@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use adapters::{HEALTH_PATH, REQUEST_ID_HEADER};
+use adapters::{HEALTH_PATH, REQUEST_ID_HEADER, elapsed_ms};
 use thiserror::Error;
 #[cfg(unix)]
 use tokio::net::UnixStream;
@@ -78,15 +78,16 @@ impl UdsClient {
             .inspect_err(|error| log_failed_request(&request_id, method, path, started, error))?;
         let reply = parse_http_response(&raw)
             .inspect_err(|error| log_failed_request(&request_id, method, path, started, error))?;
-        let duration_ms = started.elapsed().as_millis();
+        let duration_ms = elapsed_ms(started);
         tracing::debug!(
-            feature = "client",
-            request_id,
-            method,
-            path,
-            status = reply.status,
-            duration_ms,
-            action = "request",
+            name: "pm3.client.request_answered",
+            {
+                pm3.request.id = request_id,
+                http.request.method = method,
+                url.path = path,
+                http.response.status_code = reply.status,
+                pm3.duration_ms = duration_ms,
+            },
             "pm3 client talked to the daemon",
         );
         Ok(reply)
@@ -225,16 +226,17 @@ fn log_failed_request(
     started: Instant,
     error: &ClientError,
 ) {
-    let duration_ms = started.elapsed().as_millis();
-    let reason = error.to_string();
+    let duration_ms = elapsed_ms(started);
     tracing::debug!(
-        feature = "client",
-        request_id,
-        method,
-        path,
-        duration_ms,
-        reason,
-        action = "request",
+        name: "pm3.client.request_failed",
+        {
+            pm3.request.id = request_id,
+            http.request.method = method,
+            url.path = path,
+            pm3.duration_ms = duration_ms,
+            error.type = "frameworks::ClientError",
+            exception.message = %error,
+        },
         "pm3 client could not get an answer from the daemon",
     );
 }

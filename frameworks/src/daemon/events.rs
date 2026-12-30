@@ -1,4 +1,5 @@
-use adapters::{DaemonCommand, ExitOutcome, Readiness, ResolvedSpecs};
+use adapters::{DaemonCommand, ExitOutcome, ProcessView, Readiness, ResolvedSpecs};
+use tokio::sync::oneshot;
 
 #[derive(Debug)]
 pub enum DaemonEvent {
@@ -34,6 +35,7 @@ pub enum DaemonEvent {
         verdict: Readiness,
     },
     RotateLogs,
+    Survey(oneshot::Sender<Vec<ProcessView>>),
     Ready {
         name: String,
         generation: u64,

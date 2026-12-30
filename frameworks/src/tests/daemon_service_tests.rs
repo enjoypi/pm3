@@ -7,12 +7,20 @@ use super::*;
 use crate::test_support::POLL_INTERVAL_MS;
 use crate::{
     client::UdsClient,
+    daemon_fixture::run_daemon_with_shutdown,
     signal::SignalRegisterError,
     test_support::{REQUEST_TIMEOUT_MS, write_config},
 };
 
 const READY_BUDGET: Duration = Duration::from_secs(5);
 const PROBE_INTERVAL: Duration = Duration::from_millis(20);
+
+async fn run_daemon_with_signals(
+    config_path: &str,
+    signals: std::result::Result<ShutdownSignals, SignalRegisterError>,
+) -> Result<()> {
+    run_until(config_path, shutdown_on(signals), || {}).await
+}
 
 async fn wait_until_healthy(client: &UdsClient) {
     let deadline = tokio::time::Instant::now() + READY_BUDGET;

@@ -269,11 +269,8 @@ fn log_skipped_target(target: &LogTarget, reason: &str) {
     let app = target.name.as_str();
     let path = target.path.as_str();
     tracing::debug!(
-        feature = "client",
-        action = "log_skip",
-        app,
-        path,
-        reason,
+        name: "pm3.client.log_skipped",
+        { pm3.app.name = app, file.path = path, pm3.reason = reason },
         "pm3 logs skips a service without a readable log file",
     );
 }

@@ -46,6 +46,7 @@ pub async fn exchange(outcome: SupervisionOutcome, request: Request<Body>) -> Ex
         let DaemonCommand {
             request: asked,
             reply,
+            span: _,
         } = receiver.recv().await.expect("should receive one command");
         reply.send(outcome).expect("should answer");
         asked
@@ -75,6 +76,7 @@ pub async fn exchange_with_an_abandoned_request(request: Request<Body>) -> Excha
         let DaemonCommand {
             request: _,
             reply: _,
+            span: _,
         } = receiver.recv().await.expect("should receive one command");
     });
     let (status, body) = drive(sender, request).await;

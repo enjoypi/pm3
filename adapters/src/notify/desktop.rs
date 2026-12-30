@@ -8,7 +8,7 @@ use crate::{
     program::resolve_executable,
 };
 
-const NOTIFY_ACTION: &str = "notify";
+const PROGRAM_MISSING: &str = "program_missing";
 const OSASCRIPT_SCRIPT: [&str; 6] = [
     "-e",
     "on run argv",
@@ -83,46 +83,54 @@ impl DesktopNotifier {
     async fn send(&self, backend: NotifyBackend, app: &str, title: &str, body: &str) {
         let program = backend.program(&self.config);
         let Some(resolved) = resolve_executable(program, Some(&self.search_path)) else {
-            log_unsent(app, program, "cannot find the program on pm3.search_path");
+            log_unsent(
+                app,
+                program,
+                PROGRAM_MISSING,
+                "cannot find the program on pm3.search_path",
+            );
             return;
         };
         let mut command = Command::new(resolved);
         command.args(backend.argv(title, body));
         let timed = capture_timed(command, self.timeout_ms).await;
+        let Some(kind) = timed.outcome.error_type() else {
+            log_sent(app, program, body, timed.duration_ms);
+            return;
+        };
         let reason = match timed.outcome {
             CommandOutcome::Finished(output) => {
-                if output.status.success() {
-                    log_sent(app, program, body, timed.duration_ms);
-                    return;
-                }
                 String::from_utf8_lossy(&output.stderr).into_owned()
             }
             CommandOutcome::Stalled => "the program timed out".to_string(),
             CommandOutcome::SpawnFailed(error) => error.to_string(),
         };
-        log_unsent(app, program, &reason);
+        log_unsent(app, program, &kind, &reason);
     }
 }
 
-fn log_sent(app: &str, program: &str, body: &str, duration_ms: u128) {
+fn log_sent(app: &str, program: &str, body: &str, duration_ms: u64) {
     tracing::info!(
-        feature = "supervisor",
-        action = NOTIFY_ACTION,
-        app,
-        program,
-        body,
-        duration_ms,
+        name: "pm3.notification.sent",
+        {
+            pm3.app.name = app,
+            process.executable.name = program,
+            pm3.notification.body = body,
+            pm3.duration_ms = duration_ms,
+        },
         "pm3 raised a desktop notification about a failing service",
     );
 }
 
-fn log_unsent(app: &str, program: &str, reason: &str) {
+fn log_unsent(app: &str, program: &str, kind: &str, reason: &str) {
     tracing::warn!(
-        feature = "supervisor",
-        action = NOTIFY_ACTION,
-        app,
-        program,
-        reason,
+        name: "pm3.notification.failed",
+        {
+            pm3.app.name = app,
+            process.executable.name = program,
+            error.type = kind,
+            exception.message = reason,
+        },
         "pm3 cannot raise a desktop notification, so the operator only learns of this failure from the logs",
     );
 }

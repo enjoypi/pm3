@@ -173,12 +173,13 @@ async fn restrict_to_owner(_path: &Path) {}
 
 #[cfg(unix)]
 fn log_stuck_permissions(path: &Path, reason: &str) {
-    let path = path.to_string_lossy().into_owned();
     tracing::warn!(
-        feature = "service",
-        action = "restrict_directory",
-        path,
-        reason,
+        name: "pm3.daemon.directory_unrestricted",
+        {
+            file.directory = %path.display(),
+            error.type = "std::io::Error",
+            exception.message = reason,
+        },
         "pm3 cannot keep a directory to its owner, so its contents stay readable by other users",
     );
 }
@@ -291,12 +292,9 @@ pub async fn remove_runtime_file(path: &Path) {
 }
 
 fn log_stuck_removal(path: &Path, reason: &str) {
-    let path = path.to_string_lossy().into_owned();
     tracing::warn!(
-        feature = "lifecycle",
-        action = "remove_runtime_file",
-        path,
-        reason,
+        name: "pm3.daemon.runtime_file_stuck",
+        { file.path = %path.display(), error.type = "std::io::Error", exception.message = reason },
         "pm3 could not remove a runtime file, so shutdown watchers may misread the daemon state",
     );
 }

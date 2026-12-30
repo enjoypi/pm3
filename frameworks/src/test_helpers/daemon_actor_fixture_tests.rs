@@ -158,7 +158,12 @@ pub fn command(
     request: SupervisionRequest,
 ) -> (DaemonCommand, oneshot::Receiver<SupervisionOutcome>) {
     let (reply, answer) = oneshot::channel();
-    (DaemonCommand { request, reply }, answer)
+    let command = DaemonCommand {
+        request,
+        reply,
+        span: tracing::Span::current(),
+    };
+    (command, answer)
 }
 
 pub fn queue_restart(harness: &mut Harness, name: &str, delay_ms: u64) {

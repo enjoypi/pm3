@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use entities::ProcessStatus;
+use tracing::Instrument as _;
 
 use crate::{
     Ports,
@@ -8,13 +9,13 @@ use crate::{
     fingerprint::pid_was_recycled,
     ports::{ExitOutcome, SpecResolver},
     query::{
-        breached_memory, describe_app, hand_to_the_breaker, identity_token_of, list_apps,
-        memory_watch_list, owner_of_pid, ready_failed_wins, running_pids, schedule_of,
-        unswept_pids,
+        breached_memory, describe_app, identity_token_of, list_apps, memory_watch_list,
+        owner_of_pid, ready_failed_wins, running_pids, schedule_of, unswept_pids,
     },
     record::ProcessView,
     restart::RestartOutcome,
     selector::AppSelector,
+    span::memory_restart_span,
     start::StartOutcome,
     stop::{StopOutcome, persist_for_handover},
     supervise::{ExitAction, handle_child_exit, settle_failed_probe},
@@ -82,6 +83,14 @@ impl Supervisor {
         }
     }
 
+    #[must_use]
+    pub fn views(&self, now_ms: u64) -> Vec<ProcessView> {
+        list_apps(&self.table, now_ms)
+            .into_iter()
+            .map(|view| self.with_next_fire(view))
+            .collect()
+    }
+
     pub async fn handle(
         &mut self,
         request: SupervisionRequest,
@@ -94,10 +103,7 @@ impl Supervisor {
                 self.start(&services, resolver, ports, &mut effects).await
             }
             SupervisionRequest::List => {
-                let views: Vec<ProcessView> = list_apps(&self.table, ports.now_ms())
-                    .into_iter()
-                    .map(|view| self.with_next_fire(view))
-                    .collect();
+                let views = self.views(ports.now_ms());
                 let pids: Vec<u32> = views.iter().filter_map(|view| view.pid).collect();
                 let samples = ports.resource_usage(&pids).await;
                 Ok(SupervisionReply::Listed(
@@ -154,7 +160,7 @@ impl Supervisor {
         if self.take_ready_failure(name) {
             match settle_failed_probe(&mut self.table, name, ports).await {
                 Ok(()) => log_settled(name, ProcessStatus::Errored, outcome),
-                Err(error) => log_failure("exit", name, &error),
+                Err(error) => log_failure("exit", Some(name), &error),
             }
             return effects;
         }
@@ -224,17 +230,11 @@ impl Supervisor {
         let pids: Vec<u32> = watched.iter().map(|watch| watch.pid).collect();
         let sampled = ports.resident_memory(&pids).await;
         for breach in breached_memory(&watched, &sampled) {
-            log_memory_breach(&breach);
-            effects.extend(
-                self.alerts
-                    .fire(&breach.name, AlertKind::MemoryKilled, ports.now_ms()),
-            );
-            self.restart_now(&breach.name, ports, &mut effects).await;
-            hand_to_the_breaker(
-                self.table
-                    .find_by_name_mut(&breach.name)
-                    .expect("internal error: a restart keeps the record in the table"),
-            );
+            let span = memory_restart_span(&breach.name);
+            span.in_scope(|| log_memory_breach(&breach));
+            self.restart_unhealthy(&breach.name, AlertKind::MemoryKilled, ports, &mut effects)
+                .instrument(span)
+                .await;
         }
         effects
     }
@@ -257,7 +257,7 @@ impl Supervisor {
                     log_rotated(done);
                 }
             }
-            Err(error) => log_rotate_failed(&error.to_string()),
+            Err(error) => log_rotate_failed(&error),
         }
         effects
     }
@@ -285,7 +285,7 @@ impl Supervisor {
             return;
         }
         if let Err(error) = ports.force_kill(pid).await {
-            log_stuck_force_kill(name, pid, &error.to_string());
+            log_stuck_force_kill(name, pid, &error);
         }
     }
 
@@ -293,7 +293,7 @@ impl Supervisor {
         let effects = self.disarm_everything();
         match persist_for_handover(&self.table, ports).await {
             Ok(draining) => log_handover(draining.len()),
-            Err(error) => log_failure("shutdown", "-", &error),
+            Err(error) => log_failure("shutdown", None, &error),
         }
         effects
     }

@@ -16,7 +16,7 @@ use tokio::{
 use crate::{
     Result,
     client::UdsClient,
-    daemon::service::run_daemon_with_shutdown,
+    daemon::service::{ShutdownFuture, run_until},
     platform::{SHELL, SHELL_FLAG, SLEEPER},
     test_support::{REQUEST_TIMEOUT_MS, write_apps_file, write_config},
 };
@@ -29,6 +29,10 @@ pub struct Fixture {
     pub config_path: String,
     pub shutdown: oneshot::Sender<()>,
     pub daemon: JoinHandle<Result<()>>,
+}
+
+pub async fn run_daemon_with_shutdown(config_path: &str, shutdown: ShutdownFuture) -> Result<()> {
+    run_until(config_path, Ok(shutdown), || {}).await
 }
 
 pub async fn running_daemon() -> Fixture {

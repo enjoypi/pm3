@@ -77,6 +77,16 @@ pub enum SupervisionFailure {
     Spec(#[from] SpecResolveError),
 }
 
+impl SupervisionFailure {
+    #[must_use]
+    pub const fn error_type(&self) -> &'static str {
+        match self {
+            Self::Usecase(_) => "usecases::UsecaseError",
+            Self::Spec(_) => "usecases::SpecResolveError",
+        }
+    }
+}
+
 pub type SupervisionOutcome = Result<SupervisionReply, SupervisionFailure>;
 
 impl SupervisionRequest {

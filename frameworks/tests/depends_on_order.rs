@@ -40,14 +40,14 @@ fn a_dependency_is_spawned_before_the_app_that_needs_it() {
     let apps = ordered_apps(&home);
     common::start_ok(&home, &apps);
 
-    let journal = wait_for_log(&daemon_log(&home), "\"app\":\"web\"");
+    let journal = wait_for_log(&daemon_log(&home), "\"pm3.app.name\":\"web\"");
     let spawn_order: Vec<&str> = journal
         .lines()
-        .filter(|line| line.contains("\"action\":\"spawn\""))
+        .filter(|line| line.contains("\"event_name\":\"pm3.process.spawned\""))
         .filter_map(|line| {
             ["db", "web"]
                 .into_iter()
-                .find(|app| line.contains(&format!("\"app\":\"{app}\"")))
+                .find(|app| line.contains(&format!("\"pm3.app.name\":\"{app}\"")))
         })
         .collect();
     assert_eq!(spawn_order, vec!["db", "web"]);

@@ -34,11 +34,8 @@ pub async fn signal_app(
 
 fn log_signalled(app: &str, pid: u32, signal: &str) {
     tracing::info!(
-        feature = "lifecycle",
-        action = "signal",
-        app,
-        pid,
-        signal,
+        name: "pm3.app.signalled",
+        { pm3.app.name = app, process.pid = pid, pm3.signal = signal },
         "pm3 delivered a signal to a service",
     );
 }

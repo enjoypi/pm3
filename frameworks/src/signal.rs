@@ -115,10 +115,8 @@ impl ShutdownSignals {
 
 fn log_signal(signal: &str, result: &str) {
     tracing::info!(
-        feature = "lifecycle",
-        action = "shutdown_signal",
-        result,
-        signal,
+        name: "pm3.daemon.signal_received",
+        { pm3.signal = signal, pm3.outcome = result },
         "pm3 daemon received a signal",
     );
 }

@@ -15,9 +15,8 @@ pub async fn reset_app(
 
 fn log_reset(app: &str) {
     tracing::info!(
-        feature = "lifecycle",
-        action = "reset",
-        app,
+        name: "pm3.app.reset",
+        { pm3.app.name = app },
         "pm3 cleared a service's restart counters",
     );
 }

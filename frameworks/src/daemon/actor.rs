@@ -5,12 +5,19 @@ use std::{
 };
 
 use adapters::{
-    DaemonCommand, ExitOutcome, ProcessLauncher as _, Readiness, ResolvedSpecs, SpecSource,
-    SupervisionEffect, SupervisionOutcome, SupervisionRequest, Supervisor,
+    Clock as _, DaemonCommand, ExitOutcome, ProcessLauncher as _, Readiness, ResolvedSpecs,
+    SpecSource, SupervisionEffect, SupervisionOutcome, SupervisionRequest, Supervisor,
 };
 use tokio::sync::{Semaphore, mpsc};
+use tracing::Instrument as _;
 
-use super::{admission::Resolver, events::DaemonEvent, ports::DaemonPorts, timers::TaskBoard};
+use super::{
+    admission::Resolver,
+    events::DaemonEvent,
+    ports::DaemonPorts,
+    spans::{resurrect_span, span_of},
+    timers::TaskBoard,
+};
 
 #[derive(Debug)]
 pub struct Daemon {
@@ -73,6 +80,7 @@ impl Daemon {
         let effects = self
             .supervisor
             .resurrect_saved(&*self.ports)
+            .instrument(resurrect_span())
             .await
             .map_err(|error| crate::Error::Takeover {
                 reason: error.to_string(),
@@ -184,15 +192,18 @@ impl Daemon {
         }
         let survivors = self.supervisor.unsettled();
         tracing::info!(
-            feature = "lifecycle",
-            action = "shutdown",
-            mode = "preserve",
-            survivors,
+            name: "pm3.daemon.stopping",
+            { pm3.mode = "preserve", pm3.survivors = survivors },
             "pm3 daemon is leaving its services running for the next daemon to reclaim",
         );
     }
 
     pub(super) async fn apply(&mut self, event: DaemonEvent) {
+        let span = span_of(&event);
+        self.settle(event).instrument(span).await;
+    }
+
+    async fn settle(&mut self, event: DaemonEvent) {
         match event {
             DaemonEvent::Command(command) => self.admit(command).await,
             DaemonEvent::Resolved {
@@ -227,6 +238,9 @@ impl Daemon {
                 self.on_liveness_checked(&name, generation, &verdict).await;
             }
             DaemonEvent::RotateLogs => self.on_log_rotate().await,
+            DaemonEvent::Survey(reply) => {
+                reply.send(self.supervisor.views(self.ports.now_ms())).ok();
+            }
             DaemonEvent::Ready { name, generation } => self.on_ready(&name, generation).await,
             DaemonEvent::ReadyTimeout {
                 name,
@@ -280,10 +294,10 @@ mod cron_tests;
 mod lifecycle_tests;
 #[cfg(test)]
 #[path = "../tests/daemon_actor_shared_tests.rs"]
-mod shared;
+pub(super) mod shared;
 #[cfg(test)]
 #[path = "../test_helpers/daemon_actor_fixture_tests.rs"]
-mod test_helpers;
+pub(super) mod test_helpers;
 #[cfg(test)]
 #[path = "../tests/daemon_actor_tests.rs"]
 mod tests;

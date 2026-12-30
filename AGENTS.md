@@ -3,7 +3,7 @@ pm3：带严格沙箱隔离的极简 pm2。同一个二进制既是 CLI 又是�
 ## 项目差异（其余见 `~/.agents/AGENTS.md`）
 
 1. 存储与日志时间用 UTC；面向人展示时标注时区（如 2026-07-17 09:20:09 UTC+8）并支持 TZ 环境变量
-2. 输出 debug 级结构化日志（request_id、feature、user、action、req、resp 等），供 AI 分析
+2. 遥测严格遵循 OTel 规范：每条日志 MUST 有事件名 `pm3.<域>.<事件>`，字段用语义约定或 `pm3.*` 属性，MUST NOT 用 `feature`/`action`/`result`；清单见 `docs/telemetry.md`，增删时同步，由 `arch_tests` 检查
 3. 多轮改动合并为一个 git commit；commit message 少于 64 个 UTF-8 字符；TASK-ID 由用户提供或取自最近 git log，没有则留空
 
 ## 目录布局

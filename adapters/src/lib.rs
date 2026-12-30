@@ -4,6 +4,7 @@ mod exit_status;
 mod fs_util;
 mod http;
 mod install;
+mod log_line;
 mod logs;
 mod notify;
 mod paths;
@@ -30,20 +31,23 @@ pub use usecases::{
     SandboxError, SandboxMode, SandboxPolicy, Scheduler, SignalError, Signaler, SpecError,
     SpecResolver, StartKind, StartOutcome, StartSettlement, SupervisionEffect, SupervisionOutcome,
     SupervisionReply, SupervisionRequest, Supervisor, WrappedCommand, compare_handover,
-    describe_handover, log_path, settle_start, validate_app_name,
+    describe_handover, fail_span, log_path, settle_start, validate_app_name,
 };
 
 #[cfg(windows)]
 pub use self::sandbox::{MxcLaunchError, mxc_ready, run_confined};
 pub use self::{
     apps_file::{
-        AppsFileError, ENV_FILE_SUFFIX, GLOBAL_ENV_STEM, InlineStart, SERVICE_FILE_SUFFIX,
-        SpecSource, decryptor_env, load_global_env, service_file_of, warn_misplaced_global_env,
+        AppsFileError, ENV_FILE_SUFFIX, GLOBAL_ENV_STEM, InlineStart, OtlpHeaders,
+        OtlpHeadersError, SERVICE_FILE_SUFFIX, SpecSource, decryptor_env, load_global_env,
+        load_otlp_headers, service_file_of, warn_misplaced_global_env,
     },
     config::{
-        AppConfig, DEFAULT_CONFIG, LOG_FORMAT_PRETTY, NotifyConfig, NotifyMessages, OtlpConfig,
+        AppConfig, DEFAULT_CONFIG, LOG_FORMAT_PRETTY, NotifyConfig, NotifyMessages,
+        OTLP_COMPRESSION_GZIP, OTLP_HISTOGRAM_EXPONENTIAL, OTLP_TEMPORALITY_DELTA,
+        OTLP_TEMPORALITY_LOW_MEMORY, OtlpConfig, OtlpExporterConfig, OtlpOverrides, OtlpSignal,
         Pm3Config, RestartConfig, STOP_SIGNAL_TERM, SandboxConfig, ServiceConfig, TelemetryConfig,
-        check_config, load_and_parse_config, load_config_file, show_config,
+        check_config, default_telemetry, load_and_parse_config, load_config_file, show_config,
     },
     fs_util::remove_if_present,
     http::{
@@ -55,6 +59,7 @@ pub use self::{
         InstallError, back_up, backup_name, backup_root, binary_matches, binary_version,
         destination_of, replace_binary,
     },
+    log_line::{LogLine, LogTrace, LogValue},
     logs::{CopyTruncateRotator, LogClearError, LogFollower, LogReadError, clear_log, read_tail},
     notify::{DesktopNotifier, NotifyBackend, render_alert},
     paths::{
@@ -74,7 +79,8 @@ pub use self::{
     },
     process::{
         AdoptedWatch, HostProcessProbe, HostReadyProber, KillSignaler, PollCadence,
-        Sha256Fingerprinter, SystemClock, TokioProcessLauncher, wait_for_exit, wait_until_released,
+        Sha256Fingerprinter, SystemClock, TokioProcessLauncher, elapsed_ms, wait_for_exit,
+        wait_until_released,
     },
     program::resolve_executable,
     sandbox::{HostSandbox, SandboxBackend, SandboxCommandWrapper, SandboxProgramSet},

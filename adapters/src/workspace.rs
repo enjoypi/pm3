@@ -38,13 +38,10 @@ async fn ensure_directory(path: &str) {
     let Err(error) = tokio::fs::create_dir_all(path).await else {
         return;
     };
-    let reason = error.to_string();
     tracing::warn!(
-        feature = "lifecycle",
-        path,
-        reason,
-        action = "workspace",
-        "cannot create a directory the sandbox has to grant"
+        name: "pm3.sandbox.directory_failed",
+        { file.directory = path, error.type = "std::io::Error", exception.message = %error },
+        "cannot create a directory the sandbox has to grant",
     );
 }
 

@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
-use adapters::{DaemonCommand, ResolvedSpecs, SpecResolver as _, SpecSource};
+use adapters::{DaemonCommand, ResolvedSpecs, SpecResolver as _, SpecSource, fail_span};
 use tokio::sync::{Semaphore, mpsc};
+use tracing::Instrument as _;
 
-use super::{actor::Daemon, events::DaemonEvent};
+use super::{actor::Daemon, events::DaemonEvent, spans::command_span};
 
 #[expect(
     clippy::multiple_inherent_impl,
@@ -48,8 +49,19 @@ impl Daemon {
     }
 
     async fn answer(&mut self, command: DaemonCommand, specs: &ResolvedSpecs) {
-        let DaemonCommand { request, reply } = command;
-        let outcome = self.handle_resolved(request, specs).await;
+        let DaemonCommand {
+            request,
+            reply,
+            span: caller,
+        } = command;
+        let span = command_span(&caller, &request);
+        let outcome = self
+            .handle_resolved(request, specs)
+            .instrument(span.clone())
+            .await;
+        if let Err(failure) = &outcome {
+            fail_span(&span, failure.error_type());
+        }
         reply.send(outcome).ok();
     }
 
@@ -76,14 +88,15 @@ impl Resolver {
             .map(|name| {
                 let specs = Arc::clone(&self.specs);
                 let permits = Arc::clone(&self.permits);
-                tokio::spawn(async move {
+                let prepared = async move {
                     let _permit = permits
                         .acquire_owned()
                         .await
                         .expect("internal error: the resolve semaphore is never closed");
                     let resolved = specs.prepare(&name).await;
                     (name, resolved)
-                })
+                };
+                tokio::spawn(prepared.in_current_span())
             })
             .collect();
         let mut resolved = Vec::with_capacity(tasks.len());
@@ -104,8 +117,9 @@ fn resolve_in_background(
     resolver: Resolver,
     events: mpsc::Sender<DaemonEvent>,
 ) {
+    let caller = command.span.clone();
     tokio::spawn(async move {
-        let specs = resolver.resolve(names).await;
+        let specs = resolver.resolve(names).instrument(caller).await;
         events
             .send(DaemonEvent::Resolved {
                 command,

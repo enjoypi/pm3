@@ -11,6 +11,7 @@ mod layout;
 mod logs;
 mod notifier;
 mod prompt;
+mod report;
 mod runtime;
 mod sandbox_probe;
 mod server;
@@ -165,6 +166,9 @@ pub(crate) mod daemon_fixture;
 #[cfg(test)]
 #[path = "../test_support/otlp_collector_fixture_tests.rs"]
 pub(crate) mod otlp_collector;
+#[cfg(all(test, unix))]
+#[path = "../test_support/otlp_tls_fixture_tests.rs"]
+pub(crate) mod otlp_tls;
 #[cfg(test)]
 #[path = "../test_support/platform_fixture_tests.rs"]
 pub(crate) mod platform;

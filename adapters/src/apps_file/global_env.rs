@@ -45,7 +45,7 @@ fn stray_global_env(config_root: &Path, cfg_dir: &Path) -> Option<PathBuf> {
     Some(cfg_dir.join(GLOBAL_ENV_STEM))
 }
 
-async fn plain_values(
+pub async fn plain_values(
     stem: &Path,
     home: Option<&str>,
 ) -> Result<Vec<(String, String)>, AppsFileError> {
@@ -92,28 +92,24 @@ pub fn decryptor_env(global: &[EnvValue]) -> Vec<(String, String)> {
 
 fn log_global_env(entries: usize) {
     tracing::debug!(
-        feature = "service",
-        action = "load_global_env",
-        entries,
+        name: "pm3.env.shared_loaded",
+        { pm3.entries = entries },
         "pm3 read the environment values every app inherits",
     );
 }
 
 fn log_sealed_global_env(path: &str) {
     tracing::warn!(
-        feature = "service",
-        action = "load_global_env",
-        path,
+        name: "pm3.env.shared_sealed",
+        { file.path = path },
         "pm3 left the shared encrypted environment closed because pm3.sops_identity_file names no identity, so every app runs without those values",
     );
 }
 
 fn log_misplaced_global_env(path: &str, config_root: &str) {
     tracing::warn!(
-        feature = "service",
-        action = "load_global_env",
-        path,
-        config_root,
+        name: "pm3.env.shared_misplaced",
+        { file.path = path, pm3.config_root = config_root },
         "pm3 reads the shared environment from its config root, not from pm3.cfg_dir, so this file is ignored and every app runs without those values",
     );
 }

@@ -167,8 +167,8 @@ fn a_service_with_the_network_open_answers_the_host() {
 fn a_confined_app_hands_its_exit_code_through_the_sandbox() {
     let home = confined_home(false);
     start_confined(&home, "quitter", "exit 300");
-    let seen = wait_for_log(&daemon_log(&home), "\"action\":\"settled\"");
-    assert!(seen.contains("\"exit_code\":300"), "got: {seen}");
+    let seen = wait_for_log(&daemon_log(&home), "\"event_name\":\"pm3.app.exited\"");
+    assert!(seen.contains("\"process.exit.code\":300"), "got: {seen}");
     shutdown_daemon(&home);
 }
 

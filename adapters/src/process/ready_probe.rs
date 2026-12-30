@@ -3,11 +3,11 @@ use std::{io::ErrorKind, process::Stdio, time::Duration};
 use tokio::time::timeout;
 use usecases::{Readiness, ReadyProbe, ReadyProber};
 
+use super::timed::elapsed_ms;
 use crate::program::resolve_executable;
 
 const EXEC_KIND: &str = "exec";
 const TCP_KIND: &str = "tcp";
-const PROBE_ACTION: &str = "probe_ready";
 
 #[derive(Debug)]
 pub struct HostReadyProber {
@@ -44,12 +44,12 @@ impl HostReadyProber {
             Ok(child) => child,
             Err(error) => {
                 let reason = error.to_string();
-                log_unusable_probe(EXEC_KIND, started.elapsed().as_millis(), &reason);
+                log_unusable_probe(EXEC_KIND, elapsed_ms(started), &reason);
                 return spawn_verdict(error.kind(), reason);
             }
         };
         let result = timeout(budget, child.wait()).await;
-        log_probe(EXEC_KIND, started.elapsed().as_millis());
+        log_probe(EXEC_KIND, elapsed_ms(started));
         if matches!(result, Ok(Ok(status)) if status.success()) {
             Readiness::Ready
         } else {
@@ -71,7 +71,7 @@ impl ReadyProber for HostReadyProber {
 async fn check_tcp(host: &str, port: u16, budget: Duration) -> Readiness {
     let started = std::time::Instant::now();
     let result = timeout(budget, tokio::net::TcpStream::connect((host, port))).await;
-    log_probe(TCP_KIND, started.elapsed().as_millis());
+    log_probe(TCP_KIND, elapsed_ms(started));
     if matches!(result, Ok(Ok(_stream))) {
         Readiness::Ready
     } else {
@@ -89,23 +89,23 @@ fn spawn_verdict(kind: ErrorKind, reason: String) -> Readiness {
     Readiness::Failed(reason)
 }
 
-fn log_probe(kind: &str, duration_ms: u128) {
+fn log_probe(kind: &str, duration_ms: u64) {
     tracing::debug!(
-        feature = "supervisor",
-        action = PROBE_ACTION,
-        kind,
-        duration_ms,
+        name: "pm3.app.probed",
+        { pm3.probe.kind = kind, pm3.duration_ms = duration_ms },
         "pm3 checked whether a service is ready",
     );
 }
 
-fn log_unusable_probe(kind: &str, duration_ms: u128, reason: &str) {
+fn log_unusable_probe(kind: &str, duration_ms: u64, reason: &str) {
     tracing::warn!(
-        feature = "supervisor",
-        action = PROBE_ACTION,
-        kind,
-        duration_ms,
-        reason,
+        name: "pm3.app.probe_failed",
+        {
+            pm3.probe.kind = kind,
+            pm3.duration_ms = duration_ms,
+            error.type = "std::io::Error",
+            exception.message = reason,
+        },
         "pm3 cannot run the ready probe command, so the service can never report ready",
     );
 }

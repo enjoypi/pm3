@@ -10,7 +10,7 @@ use usecases::SpecError;
 use crate::{
     config::Pm3Config,
     exit_status::exit_code_of,
-    process::{CommandOutcome, capture_timed},
+    process::{CommandOutcome, capture_traced, elapsed_ms},
 };
 
 pub const ENC_FILE_SUFFIX: &str = "enc.yaml";
@@ -22,7 +22,6 @@ const PATH_VARIABLE: &str = "PATH";
 const DECRYPT_FLAG: &str = "-d";
 const OUTPUT_TYPE_FLAG: &str = "--output-type";
 const OUTPUT_TYPE: &str = "dotenv";
-const DECRYPT_ACTION: &str = "decrypt_env";
 
 #[derive(Debug, Error)]
 pub enum EncFileError {
@@ -65,7 +64,7 @@ pub fn enc_file_of(cfg_dir: &Path, name: &str) -> Result<PathBuf, SpecError> {
 pub async fn enc_file_present(path: &Path) -> Result<bool, EncFileError> {
     let started = Instant::now();
     let seen = tokio::fs::metadata(path).await;
-    let duration_ms = started.elapsed().as_millis();
+    let duration_ms = elapsed_ms(started);
     match seen {
         Ok(_entry) => Ok(true),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
@@ -101,7 +100,7 @@ pub async fn load_enc_file(decryptor: &Decryptor<'_>, path: &Path) -> Result<Str
         .arg(OUTPUT_TYPE_FLAG)
         .arg(OUTPUT_TYPE)
         .arg(path);
-    let timed = capture_timed(command, decryptor.timeout_ms).await;
+    let timed = capture_traced(command, decryptor.timeout_ms).await;
     let duration_ms = timed.duration_ms;
     let output = match timed.outcome {
         CommandOutcome::Stalled => {
@@ -166,27 +165,24 @@ pub async fn open_declared(
     }
 }
 
-fn refused(error: EncFileError, duration_ms: u128) -> EncFileError {
-    let path = error.path().to_string();
-    let reason = error.to_string();
+fn refused(error: EncFileError, duration_ms: u64) -> EncFileError {
     tracing::warn!(
-        feature = "service",
-        action = DECRYPT_ACTION,
-        path,
-        duration_ms,
-        reason,
+        name: "pm3.env.decrypt_failed",
+        {
+            file.path = error.path(),
+            pm3.duration_ms = duration_ms,
+            error.type = "adapters::EncFileError",
+            exception.message = %error,
+        },
         "pm3 cannot read the encrypted environment that belongs to an app, so the app keeps none of the values it declares",
     );
     error
 }
 
-fn log_decrypted(path: &str, duration_ms: u128, bytes: usize) {
+fn log_decrypted(path: &str, duration_ms: u64, bytes: usize) {
     tracing::debug!(
-        feature = "service",
-        action = DECRYPT_ACTION,
-        path,
-        duration_ms,
-        bytes,
+        name: "pm3.env.decrypted",
+        { file.path = path, pm3.duration_ms = duration_ms, pm3.bytes = bytes },
         "pm3 decrypted the environment that belongs to an app",
     );
 }

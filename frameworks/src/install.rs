@@ -257,14 +257,10 @@ fn takeover_satisfied(
 }
 
 fn log_step(action: &'static str, from: &Path, to: &Path) {
-    let from = from.display().to_string();
-    let to = to.display().to_string();
     tracing::debug!(
-        feature = "install",
-        action,
-        from,
-        to,
-        "pm3 install finished a step"
+        name: "pm3.install.step_finished",
+        { pm3.operation.name = action, pm3.from = %from.display(), pm3.to = %to.display() },
+        "pm3 install finished a step",
     );
 }
 

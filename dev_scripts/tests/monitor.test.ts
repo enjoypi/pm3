@@ -1,13 +1,31 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
-import { resolveServiceLog } from "../monitor.ts";
+import { patternByKind, resolveServiceLog } from "../monitor.ts";
 
 function envOf(
   entries: Record<string, string>,
 ): (name: string) => string | undefined {
   return (name) => entries[name];
 }
+
+describe("patternByKind", () => {
+  const logged = (severity: string) =>
+    `{"severity_text":"${severity}","event_name":"pm3.app.exited","body":"x"}`;
+
+  test("business shows every problem and nothing else", () => {
+    for (const severity of ["WARN", "ERROR", "FATAL"]) {
+      expect(logged(severity)).toMatch(patternByKind.business);
+    }
+    expect(logged("INFO")).not.toMatch(patternByKind.business);
+  });
+
+  test("crash shows what ends the daemon and nothing else", () => {
+    expect(logged("FATAL")).toMatch(patternByKind.crash);
+    expect("fatal runtime error: stack overflow").toMatch(patternByKind.crash);
+    expect(logged("ERROR")).not.toMatch(patternByKind.crash);
+  });
+});
 
 describe("resolveServiceLog", () => {
   test("prefers the explicit SERVICE_LOG override", () => {

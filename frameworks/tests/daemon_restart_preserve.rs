@@ -67,9 +67,12 @@ fn an_unchanged_service_outlives_its_daemon_and_is_reclaimed_by_the_next() {
         pid,
         "the new daemon should reclaim the very same process"
     );
-    let log = wait_for_log(&daemon_log(&home), "\"action\":\"adopt\"");
+    let log = wait_for_log(
+        &daemon_log(&home),
+        "\"event_name\":\"pm3.resurrect.adopted\"",
+    );
     assert!(
-        log.contains(&format!("\"service\":\"{SERVICE}\"")),
+        log.contains(&format!("\"pm3.app.name\":\"{SERVICE}\"")),
         "got: {log}"
     );
     let listed = pm3(&home, &["list"]);
@@ -96,9 +99,15 @@ fn a_service_whose_config_changed_is_replaced_by_the_new_daemon() {
         pid,
         "a retuned service must not be reclaimed"
     );
-    let log = wait_for_log(&daemon_log(&home), "\"action\":\"respawn\"");
-    assert!(log.contains("\"reason\":\"launch\""), "got: {log}");
-    wait_for_log(&daemon_log(&home), "\"action\":\"evict\"");
+    let log = wait_for_log(
+        &daemon_log(&home),
+        "\"event_name\":\"pm3.resurrect.respawned\"",
+    );
+    assert!(log.contains("\"pm3.reason\":\"launch\""), "got: {log}");
+    wait_for_log(
+        &daemon_log(&home),
+        "\"event_name\":\"pm3.resurrect.survivor_stopped\"",
+    );
     assert!(
         !process_is_alive(pid),
         "the stale survivor must not outlive its replacement"
@@ -115,7 +124,10 @@ fn a_survivor_the_new_daemon_cannot_read_is_stopped_instead_of_orphaned() {
     detach_daemon(&home);
     std::fs::write(secrets(&home), "TUNED\n").expect("break the service environment");
     revive_daemon(&home);
-    wait_for_log(&daemon_log(&home), "\"action\":\"strand\"");
+    wait_for_log(
+        &daemon_log(&home),
+        "\"event_name\":\"pm3.resurrect.stranded\"",
+    );
 
     assert!(
         !process_is_alive(pid),
@@ -149,8 +161,11 @@ fn a_service_whose_program_changed_is_restarted_by_the_new_daemon() {
         pid,
         "a replaced program must not be reclaimed"
     );
-    let log = wait_for_log(&daemon_log(&home), "\"reason\":\"binary\"");
-    assert!(log.contains("\"action\":\"respawn\""), "got: {log}");
+    let log = wait_for_log(&daemon_log(&home), "\"pm3.reason\":\"binary\"");
+    assert!(
+        log.contains("\"event_name\":\"pm3.resurrect.respawned\""),
+        "got: {log}"
+    );
     shutdown_daemon(&home);
 }
 

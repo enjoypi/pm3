@@ -1,7 +1,7 @@
 use tokio::process::Command;
 use usecases::{SignalError, Signaler};
 
-use super::timed::{CommandOutcome, capture_timed};
+use super::timed::{CommandOutcome, capture_traced};
 use crate::exit_status::{describe_refusal, exit_code_of};
 
 const FORCE_SIGNAL: &str = "KILL";
@@ -9,7 +9,6 @@ const FORCE_SIGNAL: &str = "KILL";
 const ARGUMENT_TERMINATOR: &str = "--";
 const LOWEST_SIGNALABLE_PID: u32 = 2;
 const UNSAFE_PID_REASON: &str = "pid is outside the safe range";
-const SIGNAL_ACTION: &str = "signal";
 
 #[derive(Clone, Debug)]
 pub struct KillSignaler {
@@ -46,7 +45,7 @@ impl KillSignaler {
         let arguments = signal_arguments(signal, target, pid);
         let mut command = Command::new(&self.program);
         command.args(&arguments);
-        let timed = capture_timed(command, self.timeout_ms).await;
+        let timed = capture_traced(command, self.timeout_ms).await;
         let duration_ms = timed.duration_ms;
         let output = match timed.outcome {
             CommandOutcome::Stalled => {
@@ -66,14 +65,15 @@ impl KillSignaler {
         };
         let code = exit_code_of(output.status);
         tracing::debug!(
-            feature = "supervisor",
-            pid,
-            signal,
-            target,
-            code,
-            duration_ms,
-            action = SIGNAL_ACTION,
-            "delivered a signal to a managed process"
+            name: "pm3.process.signalled",
+            {
+                process.pid = pid,
+                pm3.signal = signal,
+                pm3.signal_target = target,
+                pm3.command.exit_code = code,
+                pm3.duration_ms = duration_ms,
+            },
+            "delivered a signal to a managed process",
         );
         if output.status.success() {
             return Ok(());
@@ -169,19 +169,20 @@ fn log_undelivered_signal(
     pid: u32,
     signal: &str,
     target: &str,
-    duration_ms: u128,
+    duration_ms: u64,
     refusal: &SignalError,
 ) {
-    let reason = refusal.to_string();
     tracing::warn!(
-        feature = "supervisor",
-        pid,
-        signal,
-        target,
-        duration_ms,
-        reason,
-        action = SIGNAL_ACTION,
-        "pm3 never delivered a signal, so the process may outlive its service"
+        name: "pm3.process.signal_failed",
+        {
+            process.pid = pid,
+            pm3.signal = signal,
+            pm3.signal_target = target,
+            pm3.duration_ms = duration_ms,
+            error.type = "usecases::SignalError",
+            exception.message = %refusal,
+        },
+        "pm3 never delivered a signal, so the process may outlive its service",
     );
 }
 

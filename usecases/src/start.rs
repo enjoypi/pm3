@@ -3,9 +3,9 @@ use std::collections::HashSet;
 use entities::{AppSpec, DependencyNode, EnvValue, ProcessIdentity, topo_sort, validate_spec};
 
 use crate::{
-    Ports, Result, UsecaseError, fingerprint::render_identity, log_paths::log_paths,
-    persist::save_table, ports::LaunchSpec, record::ProcessRecord, selector::AppSelector,
-    table::ProcessTable,
+    FingerprintError, Ports, Result, UsecaseError, fingerprint::render_identity,
+    log_paths::log_paths, persist::save_table, ports::LaunchSpec, record::ProcessRecord,
+    selector::AppSelector, table::ProcessTable,
 };
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -189,12 +189,14 @@ fn forget_unlaunched(
 }
 
 fn log_unsaved_table(started: usize, error: &UsecaseError) {
-    let reason = error.to_string();
     tracing::warn!(
-        feature = "lifecycle",
-        action = "start",
-        started,
-        reason,
+        name: "pm3.state.save_failed",
+        {
+            pm3.operation.name = "start",
+            pm3.app.count = started,
+            error.type = "usecases::UsecaseError",
+            exception.message = %error,
+        },
         "pm3 cannot persist the process table after starting, so a daemon restart may lose these services",
     );
 }
@@ -207,12 +209,9 @@ fn accepted_order(table: &ProcessTable, specs: &[AppSpec]) -> Result<Vec<String>
 }
 
 fn log_abandoned_start(app: &str, error: &UsecaseError) {
-    let reason = error.to_string();
     tracing::warn!(
-        feature = "lifecycle",
-        action = "start",
-        app,
-        reason,
+        name: "pm3.app.start_failed",
+        { pm3.app.name = app, error.type = "usecases::UsecaseError", exception.message = %error },
         "pm3 cannot start a service, so it leaves the rest of the batch alone",
     );
 }
@@ -311,10 +310,8 @@ async fn launch(
 
 fn log_started(app: &str, pid: u32) {
     tracing::info!(
-        feature = "lifecycle",
-        action = "start",
-        app,
-        pid,
+        name: "pm3.app.started",
+        { pm3.app.name = app, process.pid = pid },
         "pm3 started a service",
     );
 }
@@ -329,7 +326,7 @@ pub(crate) async fn capture_identity(
     let binary_digest = ports
         .file_digest(&spec.script)
         .await
-        .inspect_err(|error| log_unusable_identity(&spec.name, &error.to_string()))
+        .inspect_err(|error| log_unusable_identity(&spec.name, error))
         .ok()?;
     Some(ProcessIdentity {
         token,
@@ -338,12 +335,14 @@ pub(crate) async fn capture_identity(
     })
 }
 
-fn log_unusable_identity(app: &str, reason: &str) {
+fn log_unusable_identity(app: &str, error: &FingerprintError) {
     tracing::warn!(
-        feature = "supervisor",
-        action = "identity",
-        app,
-        reason,
+        name: "pm3.app.fingerprint_failed",
+        {
+            pm3.app.name = app,
+            error.type = "usecases::FingerprintError",
+            exception.message = %error,
+        },
         "pm3 cannot fingerprint a launched service, so a daemon restart will restart it",
     );
 }

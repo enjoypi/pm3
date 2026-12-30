@@ -141,23 +141,37 @@ apps:
 | `pm3.sops_identity_file` | sops 解密身份 |
 | `pm3.timer_recheck_ms` | 定时器按墙钟复核到期的间隔，默认 30000 |
 | `pm3.log_rotate_max_bytes` | 单个服务日志超过此字节数即轮转，只留一份 `.1` 备份；默认配置为 104857600（100 MiB），0 为不轮转 |
-| `telemetry.otlp.endpoint` | 将 daemon 自身日志以 OTLP/HTTP 发往该地址，如 `http://localhost:4318/v1/logs`；默认为空，不发送 |
-| `telemetry.otlp.timeout_ms` | 单批日志的发送总时限，含重试，默认 60000 |
-| `telemetry.otlp.flush_timeout_ms` | daemon 退出时发送剩余日志的时限，默认 2000 |
 
-日志导出（`telemetry.otlp`）：
+### 遥测导出
 
-- 不含 CLI 日志与服务的 stdout、stderr；`pm3.log` 照常写入
-- 接收端不可用时重试，超过 `timeout_ms` 的那批日志不再补发，只留在 `pm3.log`
-- 只支持 `http://`，明文传输；不经代理
-- `OTEL_EXPORTER_OTLP_*` 不生效；`OTEL_RESOURCE_ATTRIBUTES`、`OTEL_BLRP_*` 生效
-- Windows 以强制结束的方式停止 daemon，最后约 1 秒的日志不会发出
+daemon 可将自身的 logs、traces、metrics 以 OTLP/HTTP 发往 OpenTelemetry Collector。事件、span、指标的清单见 `docs/telemetry.md`。
+
+| 字段（`telemetry.otlp` 下） | 默认 | 含义 |
+|---|---|---|
+| `endpoint` | 空 | Collector 基地址，如 `http://localhost:4318`；自动追加 `/v1/logs`、`/v1/traces`、`/v1/metrics`；为空则不导出 |
+| `compression` | `none` | 可选 `gzip` |
+| `certificate` | 空 | 校验 Collector 的 CA 证书（PEM）；为空则只信任内置的 Mozilla 根证书，不读系统证书库 |
+| `client_certificate` / `client_key` | 空 | 双向 TLS 的客户端证书与私钥（PEM）；Windows 的私钥须为 PKCS#8 |
+| `timeout_ms` | 10000 | 单批的发送总时限，含重试 |
+| `flush_timeout_ms` | 2000 | daemon 退出时发送剩余数据的时限 |
+| `metric_interval_ms` | 60000 | 指标的采样与发送间隔 |
+| `temporality` | `cumulative` | 可选 `delta`、`lowmemory` |
+| `histogram_aggregation` | `explicit_bucket_histogram` | 可选 `base2_exponential_bucket_histogram` |
+| `logs` / `traces` / `metrics` | 空 | 按信号覆盖 `endpoint` 至 `max_response_bytes` 各项；此处的 `endpoint` 原样使用，设为 `""` 则不导出该信号 |
+
+- 请求头写在 `<config 根>/pm3-otlp.env`，或 sops 加密的 `pm3-otlp.enc.yaml`：键为 `OTEL_EXPORTER_OTLP_HEADERS` 或 `OTEL_EXPORTER_OTLP_<LOGS|TRACES|METRICS>_HEADERS`，值为 `k=v,k2=v2`
+- 不含 CLI 的日志与服务的 stdout、stderr；`pm3.log` 照常写入
+- 接收端不可用时重试，超过 `timeout_ms` 的那批不再补发。Collector 由 pm3 托管时，把 `timeout_ms` 调到大于它的启动耗时，否则丢失开机日志
+- 导出配置有误（如证书读不出）时只记录错误并停止导出，daemon 照常运行
+- 不经代理
+- 进程环境中的 `OTEL_EXPORTER_OTLP_*` 不生效，例外：`compression` 为 `none` 时会采用 `OTEL_EXPORTER_OTLP_COMPRESSION`；`OTEL_RESOURCE_ATTRIBUTES`、`OTEL_BLRP_*`、`OTEL_BSP_*` 生效
+- Windows 以强制结束的方式停止 daemon，尚未发送的数据会丢失
 
 ## 文件位置
 
 | 位置 | 内容 |
 |---|---|
-| `~/.config/pm3`（`$XDG_CONFIG_HOME/pm3`） | `config.yaml`、`pm3.env`、服务文件及其 `.env`/`.enc.yaml` |
+| `~/.config/pm3`（`$XDG_CONFIG_HOME/pm3`） | `config.yaml`、`pm3.env`、`pm3-otlp.env`、服务文件及其 `.env`/`.enc.yaml` |
 | `~/.local/state/pm3`（`$XDG_STATE_HOME/pm3`） | 运行状态 `dump.yaml`、日志、各服务工作目录 |
 | `$XDG_RUNTIME_DIR/pm3` | socket、pid 文件；无此变量时用 `/run/user/<uid>/pm3`，再退回 state 目录下的 `run` |
 | `~/.local/share/pm3`（`$XDG_DATA_HOME/pm3`） | 升级备份 `install-backups` |

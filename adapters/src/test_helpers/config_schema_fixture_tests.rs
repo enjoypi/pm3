@@ -90,6 +90,7 @@ pub fn valid_telemetry_config() -> TelemetryConfig {
         service_name: "pm3".to_string(),
         log_level: "info".to_string(),
         log_format: LOG_FORMAT_JSON.to_string(),
+        http_known_methods: crate::config::schema::default_http_known_methods(),
         otlp: crate::OtlpConfig::default(),
     }
 }
